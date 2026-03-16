@@ -10,6 +10,7 @@ import com.virtuehire.service.AssessmentResultService;
 import com.virtuehire.service.AssessmentService;
 import com.virtuehire.model.Assessment;
 import com.virtuehire.model.AssessmentSection;
+import com.virtuehire.repository.AssessmentSectionRepository;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -36,17 +37,20 @@ public class HrRestController {
     private final QuestionService questionService;
     private final AssessmentResultService assessmentResultService;
     private final AssessmentService assessmentService;
+    private final AssessmentSectionRepository assessmentSectionRepository;
     private final Path uploadDir;
 
     public HrRestController(HrService hrService, CandidateService candidateService,
             QuestionService questionService, AssessmentResultService assessmentResultService,
             AssessmentService assessmentService,
+            AssessmentSectionRepository assessmentSectionRepository,
             @Value("${file.upload-dir}") String uploadDirPath) {
         this.hrService = hrService;
         this.candidateService = candidateService;
         this.questionService = questionService;
         this.assessmentResultService = assessmentResultService;
         this.assessmentService = assessmentService;
+        this.assessmentSectionRepository = assessmentSectionRepository;
         this.uploadDir = Paths.get(uploadDirPath);
     }
 
@@ -171,9 +175,29 @@ public class HrRestController {
         if (candidate == null)
             return ResponseEntity.status(404).body(Map.of("error", "Candidate not found"));
 
+        // Build enriched result list with real section name from AssessmentSection
+        var rawResults = assessmentResultService.getCandidateResults(candidateId);
+        List<Map<String, Object>> enrichedResults = new ArrayList<>();
+        for (var r : rawResults) {
+            // AssessmentResult.subject = assessmentName, .level = sectionNumber
+            // AssessmentSection.subject = real section subject (e.g. "Aptitude", "Vocabulary")
+            String sectionName = assessmentSectionRepository
+                .findByAssessmentNameAndSectionNumber(r.getSubject(), r.getLevel())
+                .map(AssessmentSection::getSubject)
+                .orElse("Section " + r.getLevel());
+
+            Map<String, Object> row = new HashMap<>();
+            row.put("subject", r.getSubject());
+            row.put("level", r.getLevel());
+            row.put("score", r.getScore());
+            row.put("attemptedAt", r.getAttemptedAt());
+            row.put("sectionName", sectionName);
+            enrichedResults.add(row);
+        }
+
         return ResponseEntity.ok(Map.of(
                 "candidate", candidate,
-                "detailedResults", assessmentResultService.getCandidateResults(candidateId),
+                "detailedResults", enrichedResults,
                 "canView", true));
     }
 

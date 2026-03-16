@@ -1,430 +1,17 @@
-// import React, { useEffect, useState } from "react";
-// import { useParams, useNavigate } from "react-router-dom";
-// import axios from "axios";
-
-// const HrCandidateDetails = () => {
-//   const { id } = useParams(); // candidate ID from URL
-//   const navigate = useNavigate();
-
-//   const [candidate, setCandidate] = useState(null);
-//   const [loading, setLoading] = useState(true);
-//   const [error, setError] = useState("");
-
-//   useEffect(() => {
-//     axios
-//       .get(`http://localhost:8081/api/admin/candidates/${id}`, { withCredentials: true })
-//       .then((res) => {
-//         setCandidate(res.data.candidate);
-//         setLoading(false);
-//       })
-//       .catch((err) => {
-//         console.error(err);
-//         setError("Failed to load candidate details.");
-//         setLoading(false);
-//       });
-//   }, [id]);
-
-//   if (loading) return <div className="container mt-5">Loading...</div>;
-//   if (error) return <div className="container mt-5 text-danger">{error}</div>;
-
-//   return (
-//     <div className="container mt-5">
-//       <h2>Candidate Full Profile</h2>
-
-//       <div className="alert alert-success">
-//         ✓ You have successfully accessed this candidate's full details
-//       </div>
-
-//       <div className="card">
-//         <div className="card-header bg-primary text-white">
-//           <h4>{candidate.fullName}</h4>
-//         </div>
-//         <div className="card-body">
-//           <div className="row">
-//             <div className="col-md-6">
-//               <h5>Personal Information</h5>
-//               <p><strong>Email:</strong> {candidate.email}</p>
-//               <p><strong>Phone:</strong> {candidate.phoneNumber}</p>
-//               <p><strong>Alternate Phone:</strong> {candidate.alternatePhoneNumber}</p>
-//               <p><strong>Gender:</strong> {candidate.gender}</p>
-//               <p><strong>Location:</strong> {candidate.city}, {candidate.state}</p>
-//             </div>
-
-//             <div className="col-md-6">
-//               <h5>Professional Information</h5>
-//               <p><strong>Experience:</strong> {candidate.experience} years</p>
-//               <p><strong>Skills:</strong> {candidate.skills}</p>
-//               <p><strong>Badge:</strong> <span className="badge bg-success">{candidate.badge}</span></p>
-//               <p><strong>Highest Education:</strong> {candidate.highestEducation}</p>
-//               <p><strong>College/University:</strong> {candidate.collegeUniversity}</p>
-//               <p><strong>Year of Graduation:</strong> {candidate.yearOfGraduation}</p>
-//             </div>
-//           </div>
-
-//           <hr />
-
-//           <div className="mt-3">
-//             <h5>Resume</h5>
-//             {candidate.resumePath ? (
-//               <a
-//                 href={`http://localhost:8081/api/candidates/file/${candidate.resumePath}`}
-//                 className="btn btn-sm btn-outline-primary"
-//                 target="_blank"
-//                 rel="noopener noreferrer"
-//               >
-//                 Download Resume
-//               </a>
-//             ) : (
-//               <p className="text-muted">No resume uploaded</p>
-//             )}
-//           </div>
-//         </div>
-//       </div>
-
-//       <div className="mt-4">
-//         <button
-//           className="btn btn-secondary me-2"
-//           onClick={() => navigate("/hr/candidates")}
-//         >
-//           Back to Candidates
-//         </button>
-//         <button
-//           className="btn btn-info"
-//           onClick={() => navigate("/hr/dashboard")}
-//         >
-//           Dashboard
-//         </button>
-//       </div>
-//     </div>
-//   );
-// };
-
-// export default HrCandidateDetails;
-
-
-// import React, { useEffect, useState } from "react";
-// import { useParams, useNavigate } from "react-router-dom";
-// import axios from "axios";
-
-// const HrCandidateDetails = () => {
-//   const { id } = useParams(); // candidate ID from URL
-//   const navigate = useNavigate();
-
-//   const [candidate, setCandidate] = useState(null);
-//   const [loading, setLoading] = useState(true);
-//   const [error, setError] = useState("");
-
-//   useEffect(() => {
-//     axios
-//       .get(`http://localhost:8081/api/hrs/viewCandidateDetails/${id}`, { withCredentials: true })
-//       .then((res) => {
-//         setCandidate(res.data.candidate);
-//         setLoading(false);
-//       })
-//       .catch((err) => {
-//         console.error(err);
-//         if (err.response?.data?.redirectTo) {
-//           navigate(err.response.data.redirectTo);
-//         } else {
-//           setError(err.response?.data?.error || "Failed to load candidate details.");
-//         }
-//         setLoading(false);
-//       });
-//   }, [id, navigate]);
-
-//   if (loading) return <div className="container mt-5">Loading...</div>;
-//   if (error) return <div className="container mt-5 text-danger">{error}</div>;
-
-//   return (
-//     <div className="container mt-5">
-//       <h2>Candidate Full Profile</h2>
-
-//       <div className="alert alert-success">
-//         ✓ You have successfully accessed this candidate's full details
-//       </div>
-
-//       <div className="card">
-//         <div className="card-header bg-primary text-white">
-//           <h4>{candidate.fullName}</h4>
-//         </div>
-//         <div className="card-body">
-//           <div className="row">
-//             <div className="col-md-6">
-//               <h5>Personal Information</h5>
-//               <p><strong>Email:</strong> {candidate.email}</p>
-//               <p><strong>Phone:</strong> {candidate.phoneNumber}</p>
-//               <p><strong>Alternate Phone:</strong> {candidate.alternatePhoneNumber}</p>
-//               <p><strong>Gender:</strong> {candidate.gender}</p>
-//               <p><strong>Location:</strong> {candidate.city}, {candidate.state}</p>
-//             </div>
-
-//             <div className="col-md-6">
-//               <h5>Professional Information</h5>
-//               <p><strong>Experience:</strong> {candidate.experience} years</p>
-//               <p><strong>Skills:</strong> {candidate.skills}</p>
-//               <p><strong>Badge:</strong> <span className="badge bg-success">{candidate.badge}</span></p>
-//               <p><strong>Highest Education:</strong> {candidate.highestEducation}</p>
-//               <p><strong>College/University:</strong> {candidate.collegeUniversity}</p>
-//               <p><strong>Year of Graduation:</strong> {candidate.yearOfGraduation}</p>
-//             </div>
-//           </div>
-
-//           <hr />
-
-//           <div className="mt-3">
-//             <h5>Resume</h5>
-//             {candidate.resumePath ? (
-//               <a
-//                 href={`http://localhost:8081/api/hrs/download/resume/${candidate.id}`}
-//                 className="btn btn-sm btn-outline-primary"
-//                 target="_blank"
-//                 rel="noopener noreferrer"
-//               >
-//                 Download Resume
-//               </a>
-//             ) : (
-//               <p className="text-muted">No resume uploaded</p>
-//             )}
-//           </div>
-//         </div>
-//       </div>
-
-//       <div className="mt-4">
-//         <button className="btn btn-secondary me-2" onClick={() => navigate("/hr/candidates")}>
-//           Back to Candidates
-//         </button>
-//         <button className="btn btn-info" onClick={() => navigate("/hr/dashboard")}>
-//           Dashboard
-//         </button>
-//       </div>
-//     </div>
-//   );
-// };
-
-// export default HrCandidateDetails;
-
-
-// import React, { useEffect, useState } from "react";
-// import { useParams, useNavigate } from "react-router-dom";
-// import axios from "axios";
-
-// const HrCandidateDetails = () => {
-//   const { id } = useParams();
-//   const navigate = useNavigate();
-//   const [candidate, setCandidate] = useState(null);
-//   const [loading, setLoading] = useState(true);
-//   const [error, setError] = useState("");
-
-//   useEffect(() => {
-//     axios
-//       .get(`http://localhost:8081/api/hrs/viewCandidateDetails/${id}`, { withCredentials: true })
-//       .then((res) => {
-//         setCandidate(res.data.candidate);
-//         setLoading(false);
-//       })
-//       .catch((err) => {
-//         if (err.response?.data?.redirectTo) {
-//           navigate(err.response.data.redirectTo);
-//         } else {
-//           setError(err.response?.data?.error || "Failed to load candidate details.");
-//         }
-//         setLoading(false);
-//       });
-//   }, [id, navigate]);
-
-//   if (loading) return <div className="container mt-5">Loading...</div>;
-//   if (error) return <div className="container mt-5 text-danger">{error}</div>;
-
-//   return (
-//     <div className="container mt-5">
-//       <h2>Candidate Full Profile</h2>
-
-//       <div className="alert alert-success">
-//         ✓ You have successfully accessed this candidate's full details
-//       </div>
-
-//       <div className="card">
-//         <div className="card-header bg-primary text-white">
-//           <h4>{candidate.fullName}</h4>
-//         </div>
-//         <div className="card-body">
-//           <div className="row">
-//             <div className="col-md-6">
-//               <h5>Personal Information</h5>
-//               <p><strong>Email:</strong> {candidate.email}</p>
-//               <p><strong>Phone:</strong> {candidate.phoneNumber}</p>
-//               <p><strong>Alternate Phone:</strong> {candidate.alternatePhoneNumber}</p>
-//               <p><strong>Gender:</strong> {candidate.gender}</p>
-//               <p><strong>Location:</strong> {candidate.city}, {candidate.state}</p>
-//             </div>
-
-//             <div className="col-md-6">
-//               <h5>Professional Information</h5>
-//               <p><strong>Experience:</strong> {candidate.experience} years</p>
-//               <p><strong>Skills:</strong> {candidate.skills}</p>
-//               <p><strong>Badge:</strong> <span className="badge bg-success">{candidate.badge}</span></p>
-//               <p><strong>Highest Education:</strong> {candidate.highestEducation}</p>
-//               <p><strong>College/University:</strong> {candidate.collegeUniversity}</p>
-//               <p><strong>Year of Graduation:</strong> {candidate.yearOfGraduation}</p>
-//             </div>
-//           </div>
-
-//           <hr />
-
-//           <div className="mt-3">
-//             <h5>Resume</h5>
-//             {candidate.resumePath ? (
-//               <a
-//                 href={`http://localhost:8081/api/hrs/download/resume/${candidate.id}`}
-//                 className="btn btn-sm btn-outline-primary"
-//                 target="_blank"
-//                 rel="noopener noreferrer"
-//               >
-//                 Download Resume
-//               </a>
-//             ) : (
-//               <p className="text-muted">No resume uploaded</p>
-//             )}
-//           </div>
-//         </div>
-//       </div>
-
-//       <div className="mt-4">
-//         <button className="btn btn-secondary me-2" onClick={() => navigate("/hr/candidates")}>
-//           Back to Candidates
-//         </button>
-//         <button className="btn btn-info" onClick={() => navigate("/hr/dashboard")}>
-//           Dashboard
-//         </button>
-//       </div>
-//     </div>
-//   );
-// };
-
-// export default HrCandidateDetails;
-
-
-// import React, { useEffect, useState } from "react";
-// import { useParams, useNavigate } from "react-router-dom";
-// import api from "../../services/api";
-
-// function HrCandidateDetails() {
-//   const { id } = useParams();
-//   const navigate = useNavigate();
-
-//   const [candidate, setCandidate] = useState(null);
-//   const [loading, setLoading] = useState(true);
-//   const [error, setError] = useState("");
-
-//   useEffect(() => {
-//     api
-//       .get(`/hrs/candidates/${id}`)
-//       .then((res) => {
-//         setCandidate(res.data.candidate);
-//         setLoading(false);
-//       })
-//       .catch((err) => {
-//         if (err.response?.status === 403) {
-//           // 🔥 Plan exhausted → redirect to payment
-//           navigate("/payments/plans", {
-//             state: { fromCandidateId: id }
-//           });
-//         } else if (err.response?.status === 401) {
-//           navigate("/hr/login");
-//         } else {
-//           setError("Failed to load candidate details");
-//         }
-//         setLoading(false);
-//       });
-//   }, [id, navigate]);
-
-//   if (loading) return <h3>Loading...</h3>;
-//   if (error) return <h3>{error}</h3>;
-
-//   return (
-//     <div>
-//       <h2>Candidate Details</h2>
-//       <p><b>Name:</b> {candidate.fullName}</p>
-//       <p><b>Email:</b> {candidate.email}</p>
-//       <p><b>Skills:</b> {candidate.skills}</p>
-//     </div>
-//   );
-// }
-
-// export default HrCandidateDetails;
-
-
-// import React, { useEffect, useState } from "react";
-// import { useParams, useNavigate } from "react-router-dom";
-// import api from "../../services/api";
-
-// function HrCandidateDetails() {
-//   const { id } = useParams();
-//   const navigate = useNavigate();
-
-//   const [candidate, setCandidate] = useState(null);
-//   const [loading, setLoading] = useState(true);
-//   const [error, setError] = useState("");
-
-//   useEffect(() => {
-//     const loadCandidate = async () => {
-//       try {
-//         const res = await api.get(`/hrs/candidates/${id}`);
-//         setCandidate(res.data.candidate);
-//       } catch (err) {
-//         if (err.response?.status === 403) {
-//           // 🔥 No plan / views exhausted
-//           navigate("/payments/plans", {
-//             state: { fromCandidateId: id }
-//           });
-//         } else if (err.response?.status === 401) {
-//           navigate("/hr/login");
-//         } else {
-//           setError("Failed to load candidate details");
-//         }
-//       } finally {
-//         setLoading(false);
-//       }
-//     };
-
-//     loadCandidate();
-//   }, [id, navigate]);
-
-//   if (loading) return <h3>Loading...</h3>;
-//   if (error) return <h3 className="text-danger">{error}</h3>;
-//   if (!candidate) return <h3>No candidate data found</h3>;
-
-//   return (
-//     <div className="container mt-4">
-//       <h2>Candidate Details</h2>
-
-//       <div className="card mt-3">
-//         <div className="card-body">
-//           <p><b>Name:</b> {candidate.fullName}</p>
-//           <p><b>Email:</b> {candidate.email}</p>
-//           <p><b>Skills:</b> {candidate.skills}</p>
-//           <p><b>Experience:</b> {candidate.experience} yrs</p>
-//           <p><b>Score:</b> {candidate.score ?? "N/A"}</p>
-//           <p><b>Badge:</b> {candidate.badge ?? "-"}</p>
-
-//           <button
-//             className="btn btn-secondary mt-3"
-//             onClick={() => navigate("/hr/candidates")}
-//           >
-//             Back to Candidates
-//           </button>
-//         </div>
-//       </div>
-//     </div>
-//   );
-// }
-
-// export default HrCandidateDetails;
-
-
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../../services/api";
+import { ArrowLeft, Mail, Award, Briefcase, Code, Calendar, CheckCircle, XCircle, BookOpen, ChevronUp } from 'lucide-react';
+import './HrCandidateDetails.css';
+
+function groupBy(arr, key) {
+  return arr.reduce((acc, item) => {
+    const group = item[key] || 'General';
+    if (!acc[group]) acc[group] = [];
+    acc[group].push(item);
+    return acc;
+  }, {});
+}
 
 function HrCandidateDetails() {
   const { id } = useParams();
@@ -434,6 +21,7 @@ function HrCandidateDetails() {
   const [detailedResults, setDetailedResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   useEffect(() => {
     const loadCandidate = async () => {
@@ -453,181 +41,202 @@ function HrCandidateDetails() {
         setLoading(false);
       }
     };
-
     loadCandidate();
+
+    // Scroll-to-top listener
+    const handleScroll = () => setShowScrollTop(window.scrollY > 300);
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
   }, [id, navigate]);
 
-  if (loading) return <h3>Loading...</h3>;
+  const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  if (loading) return (
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: '16px', background: '#f8fafc' }}>
+      <div className="hcl-spinner"></div>
+      <p style={{ color: '#64748b', fontSize: '15px' }}>Loading candidate profile...</p>
+    </div>
+  );
+
   if (error) {
     return (
-      <div className="container mt-5 text-center">
-        <div className="card shadow-sm border-danger p-5">
-          <i className="fas fa-lock text-danger mb-3" style={{ fontSize: '3rem' }}></i>
-          <h3 className="text-danger mb-3">Access Denied</h3>
-          <p className="lead">{error}</p>
-          <div className="mt-4">
-            <button className="btn btn-secondary me-3" onClick={() => navigate("/hr/dashboard")}>
-              Go to Dashboard
-            </button>
-            <button className="btn btn-primary" onClick={() => navigate("/payments/plans", { state: { fromCandidateId: id } })}>
-              Upgrade Plan Now
+      <div className="hcd-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
+        <div className="hcd-card" style={{ maxWidth: '560px', textAlign: 'center', padding: '48px' }}>
+          <XCircle size={56} color="#ef4444" style={{ marginBottom: '20px' }} />
+          <h3 style={{ color: '#ef4444', marginBottom: '12px', fontSize: '20px' }}>Access Restricted</h3>
+          <p style={{ color: '#64748b', marginBottom: '28px', lineHeight: '1.6' }}>{error}</p>
+          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+            <button className="hcd-back-btn" onClick={() => navigate("/hr/dashboard")}>Go to Dashboard</button>
+            <button
+              style={{ background: '#3b82f6', color: 'white', border: 'none', padding: '9px 20px', borderRadius: '10px', fontWeight: '600', cursor: 'pointer', fontSize: '14px' }}
+              onClick={() => navigate("/payments/plans", { state: { fromCandidateId: id } })}
+            >
+              Upgrade Plan
             </button>
           </div>
         </div>
       </div>
     );
   }
-  if (!candidate) return <h3>No candidate data found</h3>;
+
+  if (!candidate) return <div className="hcd-container"><h3>No candidate data found</h3></div>;
+
+  const subjectGroups = groupBy(detailedResults, 'subject');
+  const subjects = Object.keys(subjectGroups);
 
   return (
-    <div className="container mt-4">
-      <h2>Candidate Details</h2>
+    <div className="hcd-container">
 
-      <div className="card mt-3">
-        <div className="card-body">
-          <p><b>Name:</b> {candidate.fullName}</p>
-          <p><b>Email:</b> {candidate.email}</p>
-          <p><b>Skills:</b> {candidate.skills}</p>
-          <p><b>Experience:</b> {candidate.experience} yrs</p>
-          <p><b>Score:</b> {candidate.score ?? "N/A"}</p>
-          <p><b>Badge:</b> {candidate.badge ?? "-"}</p>
-
-          <button
-            className="btn btn-secondary mt-3"
-            onClick={() => navigate("/hr/dashboard")}
-          >
-            <i className="fas fa-arrow-left"></i> Back to Dashboard
-          </button>
-        </div>
+      {/* Header */}
+      <div className="hcd-header">
+        <h2>Candidate Profile</h2>
+        <button className="hcd-back-btn" onClick={() => navigate("/hr/dashboard")}>
+          <ArrowLeft size={16} /> Back to Dashboard
+        </button>
       </div>
 
-      <div className="card mt-4 mb-5">
-        <div className="card-header bg-dark text-white d-flex justify-content-between align-items-center">
-          <h4 className="mb-0">Assessment History</h4>
-          <span className="badge bg-primary">{detailedResults.length} Attempts</span>
+      {/* Info Card */}
+      <div className="hcd-card">
+        <div className="hcd-section-title" style={{ marginBottom: '20px' }}>
+          <span>Personal &amp; Professional Info</span>
+          <div className="hcd-badge">
+            <Award size={14} style={{ marginRight: '6px' }} />
+            {candidate.badge || 'No Badge'}
+          </div>
         </div>
-        <div className="card-body p-0">
-          <div className="table-responsive">
-            <table className="table table-hover mb-0">
-              <thead className="table-light">
-                <tr>
-                  <th>Subject</th>
-                  <th>Level</th>
-                  <th>Score</th>
-                  <th>Date & Time</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detailedResults.length > 0 ? (
-                  detailedResults.map((res, index) => (
-                    <tr key={index}>
-                      <td className="fw-bold">{res.subject}</td>
-                      <td>Level {res.level}</td>
-                      <td>
-                        <div className="d-flex align-items-center">
-                          <div className="progress flex-grow-1 me-2" style={{height: '6px'}}>
-                            <div 
-                              className={`progress-bar ${res.score >= 60 ? 'bg-success' : 'bg-danger'}`} 
-                              role="progressbar" 
-                              style={{width: `${res.score}%`}}
-                            ></div>
-                          </div>
-                          <span>{res.score}%</span>
-                        </div>
-                      </td>
-                      <td className="text-muted">
-                        {new Date(res.attemptedAt).toLocaleString()}
-                      </td>
-                      <td>
-                        {res.score >= 60 ? (
-                          <span className="badge bg-success-light text-success border border-success">
-                            <i className="fas fa-check-circle me-1"></i> Passed
-                          </span>
-                        ) : (
-                          <span className="badge bg-danger-light text-danger border border-danger">
-                            <i className="fas fa-times-circle me-1"></i> Failed
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan="5" className="text-center py-4 text-muted">
-                      No assessment attempts recorded for this candidate yet.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+        <div className="hcd-info-grid">
+          <div className="hcd-info-item">
+            <span className="hcd-info-label"><Mail size={11} style={{ marginRight: '4px' }} />Full Name</span>
+            <span className="hcd-info-value">{candidate.fullName}</span>
+          </div>
+          <div className="hcd-info-item">
+            <span className="hcd-info-label">Email Address</span>
+            <span className="hcd-info-value">{candidate.email}</span>
+          </div>
+          <div className="hcd-info-item">
+            <span className="hcd-info-label"><Briefcase size={11} style={{ marginRight: '4px' }} />Experience</span>
+            <span className="hcd-info-value">{candidate.experience} Years</span>
+          </div>
+          <div className="hcd-info-item">
+            <span className="hcd-info-label"><Code size={11} style={{ marginRight: '4px' }} />Skills</span>
+            <span className="hcd-info-value">{candidate.skills || 'Not specified'}</span>
+          </div>
+          <div className="hcd-info-item">
+            <span className="hcd-info-label">Overall Best Score</span>
+            <span className="hcd-info-value" style={{ color: '#2563eb', fontWeight: '700', fontSize: '22px' }}>
+              {candidate.score != null ? `${candidate.score}%` : 'N/A'}
+            </span>
           </div>
         </div>
       </div>
+
+      {/* Section header */}
+      <div className="hcd-section-title">
+        <span>Assessment History by Subject</span>
+        <span style={{ fontSize: '13px', fontWeight: '500', color: '#94a3b8' }}>
+          {detailedResults.length} total attempt{detailedResults.length !== 1 ? 's' : ''}
+        </span>
+      </div>
+
+      {/* Subject Cards */}
+      {detailedResults.length === 0 ? (
+        <div className="hcd-card" style={{ textAlign: 'center', padding: '64px 32px', color: '#94a3b8' }}>
+          <BookOpen size={48} style={{ marginBottom: '16px', opacity: 0.35 }} />
+          <p style={{ fontSize: '15px' }}>No assessment attempts recorded for this candidate yet.</p>
+        </div>
+      ) : (
+        subjects.map((subject) => {
+          const levels = subjectGroups[subject].sort((a, b) => a.level - b.level);
+          const avgScore = Math.round(levels.reduce((s, l) => s + l.score, 0) / levels.length);
+          const allPassed = levels.every(l => l.score >= 60);
+
+          return (
+            <div key={subject} className="hcd-subject-card">
+              {/* Subject Header */}
+              <div className="hcd-subject-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div className="hcd-subject-icon">
+                    <BookOpen size={18} />
+                  </div>
+                  <div>
+                    <h3 className="hcd-subject-name">{subject}</h3>
+                    <span style={{ fontSize: '12px', color: '#94a3b8' }}>
+                      {levels.length} section{levels.length > 1 ? 's' : ''} attempted
+                    </span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: '11px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '2px' }}>Avg. Score</div>
+                    <div style={{ fontSize: '20px', fontWeight: '700', color: avgScore >= 60 ? '#16a34a' : '#dc2626' }}>
+                      {avgScore}%
+                    </div>
+                  </div>
+                  <span className={`hcd-status-badge ${allPassed ? 'hcd-status-passed' : 'hcd-status-failed'}`}>
+                    {allPassed ? <CheckCircle size={13} /> : <XCircle size={13} />}
+                    {allPassed ? 'All Passed' : 'Incomplete'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Level rows */}
+              <div className="hcd-levels-list">
+                {levels.map((lvl, idx) => {
+                  const passed = lvl.score >= 60;
+                  const sectionName = lvl.sectionName || `Section ${lvl.level}`;
+                  return (
+                    <div key={idx} className="hcd-level-row">
+                      {/* Column 1: Level label */}
+                      <div className="hcd-level-label">
+                        <span className="hcd-level-badge">L{lvl.level}</span>
+                        <span style={{ fontSize: '13px', color: '#374151', fontWeight: '600', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {sectionName}
+                        </span>
+                      </div>
+
+                      {/* Column 2: Progress bar + score */}
+                      <div className="hcd-level-bar-area">
+                        <div className="hcd-progress-bar-bg">
+                          <div
+                            className="hcd-progress-bar-fill"
+                            style={{ width: `${lvl.score}%`, backgroundColor: passed ? '#22c55e' : '#ef4444' }}
+                          />
+                        </div>
+                        <span style={{ fontSize: '13px', fontWeight: '700', color: passed ? '#15803d' : '#b91c1c', minWidth: '38px', textAlign: 'right' }}>
+                          {lvl.score}%
+                        </span>
+                      </div>
+
+                      {/* Column 3: Date + pass/fail */}
+                      <div className="hcd-level-meta">
+                        <span style={{ fontSize: '12px', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <Calendar size={12} />
+                          {new Date(lvl.attemptedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        </span>
+                        <span className={`hcd-status-badge ${passed ? 'hcd-status-passed' : 'hcd-status-failed'}`} style={{ fontSize: '11px', padding: '4px 10px' }}>
+                          {passed ? <CheckCircle size={11} /> : <XCircle size={11} />}
+                          {passed ? 'Pass' : 'Fail'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })
+      )}
+
+      {/* Scroll-to-top button */}
+      <button
+        className={`hcd-scroll-top ${showScrollTop ? 'hcd-scroll-top--visible' : ''}`}
+        onClick={scrollToTop}
+        title="Back to top"
+      >
+        <ChevronUp size={20} />
+      </button>
     </div>
   );
 }
 
 export default HrCandidateDetails;
-
-// import React, { useEffect, useState } from "react";
-// import { useParams, useNavigate, useLocation } from "react-router-dom";
-// import api from "../../services/api";
-
-// function HrCandidateDetails() {
-//   const { id } = useParams();
-//   const navigate = useNavigate();
-//   const location = useLocation();
-//   const [candidate, setCandidate] = useState(null);
-//   const [loading, setLoading] = useState(true);
-//   const [error, setError] = useState("");
-
-//   useEffect(() => {
-//     const candidateId = location.state?.fromCandidateId || id;
-
-//     const loadCandidate = async () => {
-//       try {
-//         const res = await api.get(`/hrs/candidates/${candidateId}`);
-//         setCandidate(res.data.candidate);
-//       } catch (err) {
-//         if (err.response?.status === 403) {
-//           navigate("/payments/plans", { state: { fromCandidateId: candidateId } });
-//         } else if (err.response?.status === 401) {
-//           navigate("/hr/login");
-//         } else {
-//           setError("Failed to load candidate details");
-//         }
-//       } finally {
-//         setLoading(false);
-//       }
-//     };
-
-//     loadCandidate();
-//   }, [id, location.state, navigate]);
-
-//   if (loading) return <h3>Loading...</h3>;
-//   if (error) return <h3 className="text-danger">{error}</h3>;
-//   if (!candidate) return <h3>No candidate data found</h3>;
-
-//   return (
-//     <div className="container mt-4">
-//       <h2>Candidate Details</h2>
-//       <div className="card mt-3">
-//         <div className="card-body">
-//           <p><b>Name:</b> {candidate.fullName}</p>
-//           <p><b>Email:</b> {candidate.email}</p>
-//           <p><b>Skills:</b> {candidate.skills}</p>
-//           <p><b>Experience:</b> {candidate.experience} yrs</p>
-//           <p><b>Score:</b> {candidate.score ?? "N/A"}</p>
-//           <p><b>Badge:</b> {candidate.badge ?? "-"}</p>
-
-//           <button className="btn btn-secondary mt-3" onClick={() => navigate("/hr/candidates")}>
-//             Back to Candidates
-//           </button>
-//         </div>
-//       </div>
-//     </div>
-//   );
-// }
-
-// export default HrCandidateDetails;

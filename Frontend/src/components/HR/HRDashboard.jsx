@@ -36,7 +36,6 @@ const HRDashboard = () => {
   });
 
   // Data for tabs
-  const [results, setResults] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [candidates, setCandidates] = useState([]);
 
@@ -69,9 +68,6 @@ const HRDashboard = () => {
 
       const subjectsRes = await axios.get(`${API_BASE}/subjects`, { withCredentials: true });
       setSubjects(subjectsRes.data.subjects || []);
-
-      const resultsRes = await axios.get(`${API_BASE}/candidates/results`, { withCredentials: true });
-      setResults(resultsRes.data.results || []);
 
       setStats({
         totalCandidates: allCandidates.length,
@@ -184,12 +180,6 @@ const HRDashboard = () => {
             }}
           >
             <Users size={20} /> Candidates
-          </li>
-          <li 
-            className={`hr-nav-item ${activeTab === 'results' ? 'active' : ''}`}
-            onClick={() => setActiveTab('results')}
-          >
-            <FileText size={20} /> Test Results
           </li>
           <li 
             className={`hr-nav-item ${activeTab === 'manage' ? 'active' : ''}`}
@@ -356,54 +346,6 @@ const HRDashboard = () => {
             </div>
         )}
 
-        {activeTab === 'results' && (
-            <div className="hr-section-card">
-                <div className="hr-section-header">
-                    <h2>Assessment Scores</h2>
-                </div>
-                <div className="hr-table-container">
-                    <table className="hr-data-table">
-                        <thead>
-                            <tr>
-                                <th>Candidate</th>
-                                <th>Badge Earned</th>
-                                <th>Recent Tests</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {results.map(r => (
-                                <tr key={r.candidateId}>
-                                    <td>
-                                        <div className="hrm-user-info">
-                                            <div className="hrm-name">{r.fullName}</div>
-                                            <div className="hrm-email">{r.email}</div>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <div className="hrm-company" style={{color: '#1d4ed8'}}>
-                                            <Award size={16} /> {r.badge || 'N/A'}
-                                        </div>
-                                    </td>
-                                    <td>
-                                        {r.detailedResults?.map((dr, i) => (
-                                            <div key={i} style={{fontSize: '12px', marginBottom: '4px'}}>
-                                                {dr.subject} (L{dr.level}): <strong>{dr.score}%</strong>
-                                            </div>
-                                        ))}
-                                    </td>
-                                    <td>
-                                        <button className="hcl-btn-view" style={{padding: '6px 12px'}} onClick={() => navigate(`/hr/candidate/${r.candidateId}`)}>
-                                            Details
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        )}
 
         {activeTab === 'manage' && (
             <div className="hr-manage-wrapper">

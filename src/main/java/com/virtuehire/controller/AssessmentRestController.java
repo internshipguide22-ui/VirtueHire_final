@@ -4,60 +4,71 @@ import com.virtuehire.model.Candidate;
 import com.virtuehire.model.Question;
 import com.virtuehire.model.AssessmentResult;
 import com.virtuehire.service.AssessmentResultService;
-import com.virtuehire.service.QuestionService;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpSession;
 import java.util.*;
 import java.time.LocalDateTime;
 
-import com.virtuehire.model.AssessmentConfig;
-import com.virtuehire.repository.AssessmentConfigRepository;
+import com.virtuehire.model.Assessment;
+import com.virtuehire.model.AssessmentQuestion;
+import com.virtuehire.model.AssessmentSection;
+import com.virtuehire.repository.AssessmentQuestionRepository;
+import com.virtuehire.service.AssessmentService;
 
 @RestController
 @RequestMapping("/api/assessment")
 @CrossOrigin(origins = "http://localhost:3000", allowCredentials = "true")
 public class AssessmentRestController {
 
-    private final QuestionService questionService;
     private final AssessmentResultService resultService;
-    private final AssessmentConfigRepository configRepo;
+    private final AssessmentService assessmentService;
+    private final AssessmentQuestionRepository aqRepo;
 
-    public AssessmentRestController(QuestionService questionService,
-            AssessmentResultService resultService,
-            AssessmentConfigRepository configRepo) {
-        this.questionService = questionService;
+    public AssessmentRestController(AssessmentResultService resultService,
+            AssessmentService assessmentService,
+            AssessmentQuestionRepository aqRepo) {
         this.resultService = resultService;
-        this.configRepo = configRepo;
+        this.assessmentService = assessmentService;
+        this.aqRepo = aqRepo;
     }
 
     // CONFIGURED SUBJECTS
     @GetMapping("/subjects")
     public List<String> getConfiguredSubjects() {
-        return questionService.getConfiguredSubjects();
+        return assessmentService.getAllAssessmentNames();
     }
 
     // STATUS ENDPOINT
-    @GetMapping("/status/{subject}")
-    public Map<String, Object> getStatus(@PathVariable String subject, HttpSession session) {
+    @GetMapping("/status/{assessmentName}")
+    public Map<String, Object> getStatus(@PathVariable String assessmentName, HttpSession session) {
 
         Candidate candidate = (Candidate) session.getAttribute("candidate");
         if (candidate == null)
             return Map.of("error", "Not logged in");
 
-        String normalizedSubject = questionService.normalizeSubject(subject);
-        List<AssessmentResult> results = resultService.getResults(candidate.getId(), normalizedSubject);
-        List<AssessmentConfig> configs = configRepo.findBySubjectOrderBySectionNumberAsc(normalizedSubject);
+        List<AssessmentResult> results = resultService.getResults(candidate.getId(), assessmentName);
+        
+        Optional<Assessment> assessmentOpt = assessmentService.getAssessmentByName(assessmentName);
+        if (assessmentOpt.isEmpty()) {
+            return Map.of("error", "Assessment not found");
+        }
+        
+        Assessment assessment = assessmentOpt.get();
+        if (assessment.isLocked()) {
+            return Map.of("error", "This assessment is currently locked by the administrator.");
+        }
+        List<AssessmentSection> sections = assessmentService.getAssessmentSections(assessment.getId());
 
         int nextLevel = 1;
-        int totalSections = configs.isEmpty() ? 3 : configs.size(); // Default to 3 if no config
+        int totalSections = sections.isEmpty() ? 3 : sections.size(); // Default to 3 if no sections
 
         for (int lvl = 1; lvl <= totalSections; lvl++) {
             final int levelToCheck = lvl;
             boolean attempted = results.stream().anyMatch(r -> r.getLevel() == levelToCheck);
             boolean passed = results.stream()
                     .filter(r -> r.getLevel() == levelToCheck)
-                    .anyMatch(r -> r.getScore() >= 60);
+                    .anyMatch(r -> r.getScore() >= sections.get(levelToCheck - 1).getPassPercentage());
 
             if (!attempted || !passed) {
                 nextLevel = lvl;
@@ -69,12 +80,12 @@ public class AssessmentRestController {
                 "results", results,
                 "nextLevel", nextLevel,
                 "totalSections", totalSections,
-                "configs", configs);
+                "configs", sections);
     }
 
     // FETCH QUESTIONS
-    @GetMapping("/{subject}/level/{level}")
-    public Map<String, Object> getLevelQuestions(@PathVariable String subject,
+    @GetMapping("/{assessmentName}/level/{level}")
+    public Map<String, Object> getLevelQuestions(@PathVariable String assessmentName,
             @PathVariable int level,
             HttpSession session) {
 
@@ -82,20 +93,29 @@ public class AssessmentRestController {
         if (candidate == null)
             return Map.of("error", "Not logged in");
 
-        String normalizedSubject = questionService.normalizeSubject(subject);
-        if (resultService.hasAttempted(candidate.getId(), normalizedSubject, level)) {
+        if (resultService.hasAttempted(candidate.getId(), assessmentName, level)) {
             return Map.of("error", "Level already attempted");
         }
 
         Optional<AssessmentResult> prevResultOpt = resultService
-                .getResults(candidate.getId(), normalizedSubject)
+                .getResults(candidate.getId(), assessmentName)
                 .stream()
                 .filter(r -> r.getLevel() == level - 1)
                 .findFirst();
 
         if (level != 1 && prevResultOpt.isPresent()) {
             AssessmentResult prev = prevResultOpt.get();
-            if (prev.getScore() < 60 && prev.getLockedAt() != null) {
+            // Optional: get previous section's pass percentage. For now assuming 60 as fallback if unknown
+            Optional<Assessment> aOpt = assessmentService.getAssessmentByName(assessmentName);
+            int prevPassPct = 60;
+            if (aOpt.isPresent()) {
+                 List<AssessmentSection> prevSections = assessmentService.getAssessmentSections(aOpt.get().getId());
+                 if (prevSections.size() >= level - 1) {
+                     prevPassPct = prevSections.get(level - 2).getPassPercentage();
+                 }
+            }
+
+            if (prev.getScore() < prevPassPct && prev.getLockedAt() != null) {
                 LocalDateTime unlockTime = prev.getLockedAt().plusMinutes(3);
                 if (LocalDateTime.now().isBefore(unlockTime)) {
                     long minutesLeft = java.time.Duration.between(LocalDateTime.now(), unlockTime).toMinutes();
@@ -107,47 +127,54 @@ public class AssessmentRestController {
         }
 
         // Fetch section config to determine question source
-        Optional<AssessmentConfig> configOpt = configRepo.findBySubjectAndSectionNumber(normalizedSubject, level);
-        
-        String resolvedSubject = normalizedSubject;
-        String sectionName = "Section " + level;
-        int timeLimit = 10;
-        int questionCount = 10;
-        
-        if (configOpt.isPresent()) {
-            AssessmentConfig config = configOpt.get();
-            resolvedSubject = config.getSectionName(); // The 'Aptitude' or 'Technical' we ingest from CSV
-            sectionName = config.getSectionName();
-            timeLimit = config.getTimeLimit();
-            questionCount = config.getQuestionCount();
+        Optional<Assessment> assessmentOpt = assessmentService.getAssessmentByName(assessmentName);
+        if (assessmentOpt.isEmpty()) {
+            return Map.of("error", "Assessment not found");
         }
+        Assessment assessment = assessmentOpt.get();
+        if (assessment.isLocked()) {
+            return Map.of("error", "This assessment is currently locked by the administrator.");
+        }
+        List<AssessmentSection> sections = assessmentService.getAssessmentSections(assessment.getId());
+        
+        if (sections.size() < level) {
+            return Map.of("error", "Section not found");
+        }
+        
+        AssessmentSection section = sections.get(level - 1);
+        
+        String sectionName = section.getSubject(); // Reusing subject as section name for now
+        int timeLimit = section.getSectionTime();
 
-        // Fetch using the globally matched Subject (e.g. 'Aptitude') instead of a hardcoded level filter
-        List<Question> allQuestions = questionService.getQuestionsBySubject(resolvedSubject);
-        if (allQuestions.isEmpty())
+        // Fetch questions directly to avoid lazy loading issues
+        List<Question> questions = aqRepo.findQuestionsBySectionId(section.getId());
+        
+        if (questions.isEmpty())
             return Map.of("message", "No questions found for " + sectionName);
 
-        // Shuffle and limit to questionCount
-        List<Question> shuffled = new ArrayList<>(allQuestions);
-        Collections.shuffle(shuffled);
-        
-        List<Question> questions = shuffled.stream()
-            .limit(questionCount > 0 ? questionCount : allQuestions.size())
-            .toList();
-
         return Map.of(
-                "subject", subject,
+                "subject", assessmentName,
                 "level", level,
                 "sectionName", sectionName,
                 "timeLimit", timeLimit,
                 "questions", questions);
     }
 
+    // SUBMISSION DTO
+    public static class SubmissionRequest {
+        public Map<String, String> answers;
+        public Integer violations;
+        public String lastActivity;
+        public Boolean isAutoSubmit;
+        public Boolean isAutoSave;
+    }
+
     // SUBMIT ANSWERS
-    @PostMapping("/{subject}/submit/{level}")
-    public Map<String, Object> submitAnswers(@PathVariable String subject,
+    @PostMapping("/{assessmentName}/submit/{level}")
+    public Map<String, Object> submitAnswers(@PathVariable String assessmentName,
             @PathVariable int level,
-            @RequestBody Map<String, String> answers,
+            @RequestBody SubmissionRequest request,
+            @RequestParam(required = false) boolean autosave,
             HttpSession session) {
 
         try {
@@ -155,47 +182,73 @@ public class AssessmentRestController {
             if (candidate == null)
                 return Map.of("error", "Not logged in (Session may have expired)");
 
-            String normalizedSubject = questionService.normalizeSubject(subject);
-            if (resultService.hasAttempted(candidate.getId(), normalizedSubject, level)) {
+            if (!autosave && resultService.hasAttempted(candidate.getId(), assessmentName, level)) {
                 return Map.of("error", "Level already submitted");
             }
+            
+            Map<String, String> answers = request.answers;
+            if (answers == null) answers = new HashMap<>();
+
             Map<String, String> formattedAnswers = new HashMap<>();
             for (String key : answers.keySet()) {
-                if (key == null)
-                    continue;
+                if (key == null) continue;
                 String cleanKey = key.startsWith("q") ? key.substring(1) : key;
                 formattedAnswers.put(cleanKey, answers.get(key));
             }
 
-            Optional<AssessmentConfig> configOpt = configRepo.findBySubjectAndSectionNumber(normalizedSubject, level);
-            String resolvedSubject = normalizedSubject;
-            if (configOpt.isPresent()) {
-                resolvedSubject = configOpt.get().getSectionName();
+            Optional<Assessment> assessmentOpt = assessmentService.getAssessmentByName(assessmentName);
+            if (assessmentOpt.isEmpty()) {
+                return Map.of("error", "Assessment not found");
+            }
+            Assessment assessment = assessmentOpt.get();
+            List<AssessmentSection> sections = assessmentService.getAssessmentSections(assessment.getId());
+            
+            if (sections.size() < level) {
+                return Map.of("error", "Section not found");
+            }
+            
+            AssessmentSection section = sections.get(level - 1);
+            
+            // If it's just an autosave, we might just want to acknowledge it for now
+            // or store it in a temporary session/table. 
+            // For now, let's just evaluate and return current progress if it's autosave
+            // but ONLY save the result to DB if it's a FINAL submission.
+            
+            List<AssessmentQuestion> aqs = aqRepo.findBySectionId(section.getId());
+            int correctAnswers = 0;
+            
+            for (AssessmentQuestion aq : aqs) {
+                Question q = aq.getQuestion();
+                String given = formattedAnswers.get(q.getId().toString());
+                if (given != null && given.equalsIgnoreCase(q.getCorrectAnswer())) {
+                    correctAnswers++;
+                }
             }
 
-            // We do not evaluate with level filters anymore
-            Map<String, Object> result = questionService.evaluateWithScore(resolvedSubject, level, formattedAnswers);
-
-            int correctAnswers = (Integer) result.get("score");
-            boolean passed = (Boolean) result.get("passed");
-
-            // Evaluate percentage safely directly off what was configured as maximum, because the test randomly draws that many.
-            int totalQuestionsInBank = questionService.getQuestionsBySubject(resolvedSubject).size();
-            int actualQuestionsInTest = configOpt.map(AssessmentConfig::getQuestionCount).orElse(totalQuestionsInBank);
-            actualQuestionsInTest = Math.min(actualQuestionsInTest, totalQuestionsInBank);
+            int actualQuestionsInTest = section.getQuestionCount();
 
             int percentageScore = actualQuestionsInTest != 0
                     ? (int) Math.round(((double) correctAnswers / actualQuestionsInTest) * 100)
                     : 0;
 
-            AssessmentResult saved = resultService.saveResult(candidate.getId(), normalizedSubject, level,
-                    percentageScore);
+            boolean passed = percentageScore >= section.getPassPercentage();
 
-            return Map.of(
-                    "subject", subject,
-                    "level", level,
-                    "score", saved.getScore(),
-                    "passed", passed);
+            if (!autosave) {
+                AssessmentResult saved = resultService.saveResult(candidate.getId(), assessmentName, level,
+                        percentageScore);
+                
+                return Map.of(
+                        "subject", assessmentName,
+                        "level", level,
+                        "score", saved.getScore(),
+                        "passed", passed);
+            } else {
+                return Map.of(
+                    "status", "autosaved",
+                    "currentScore", percentageScore,
+                    "passed", passed
+                );
+            }
         } catch (Exception e) {
             e.printStackTrace();
             return Map.of("error", "Internal Server Error: " + e.getMessage());

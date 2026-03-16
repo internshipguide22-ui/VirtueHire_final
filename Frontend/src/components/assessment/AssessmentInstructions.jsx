@@ -12,6 +12,7 @@ const AssessmentInstructions = () => {
   const [examInfo, setExamInfo] = useState(null);
   const [candidateName, setCandidateName] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [violations, setViolations] = useState(0);
 
   useEffect(() => {
@@ -33,11 +34,12 @@ const AssessmentInstructions = () => {
             questionCount: (res.data.questions || []).length,
             timeLimit: res.data.timeLimit || 10,
           });
+        } else if (res.data.error) {
+          setError(res.data.error);
         }
       } catch (err) {
         console.error("Failed to fetch exam info:", err);
-        // Fallback defaults
-        setExamInfo({ sectionName: `Level ${level}`, questionCount: 10, timeLimit: 10 });
+        setError("Failed to fetch exam details. The test might be locked or unavailable.");
       } finally {
         setLoading(false);
       }
@@ -82,7 +84,19 @@ const AssessmentInstructions = () => {
         </div>
       </div>
 
-      <div className="ai-container">
+      {error ? (
+        <div className="ai-container">
+          <div className="ai-section-card ai-security-card" style={{ borderTop: "4px solid #ef4444", textAlign: "center", padding: "40px" }}>
+             <div style={{ fontSize: "48px", marginBottom: "20px" }}>🔒</div>
+             <h2 style={{ color: "#1e293b", marginBottom: "16px" }}>Assessment Unavailable</h2>
+             <p style={{ color: "#64748b", marginBottom: "30px", fontSize: "1.1rem" }}>{error}</p>
+             <button className="ai-btn-back" onClick={() => navigate("/candidates/welcome")} style={{ width: "fit-content", margin: "0 auto" }}>
+               <i className="fas fa-arrow-left"></i> Return to Home
+             </button>
+          </div>
+        </div>
+      ) : (
+        <div className="ai-container">
         {/* Exam Info Card */}
         <div className="ai-info-card">
           <div className="ai-info-header">
@@ -180,16 +194,18 @@ const AssessmentInstructions = () => {
                 <i className="fas fa-shield-alt"></i>
                 <h3>Security Notice</h3>
               </div>
-              <p className="ai-security-text">The system actively monitors your activity during the exam:</p>
+              <p className="ai-security-text">The system actively monitors your activity during the exam. Avoid the following actions:</p>
               <div className="ai-monitor-grid">
                 <div className="ai-monitor-item"><i className="fas fa-eye"></i> Tab switching</div>
                 <div className="ai-monitor-item"><i className="fas fa-expand-arrows-alt"></i> Fullscreen exit</div>
                 <div className="ai-monitor-item"><i className="fas fa-sync"></i> Page refresh</div>
-                <div className="ai-monitor-item"><i className="fas fa-copy"></i> Copy/paste</div>
+                <div className="ai-monitor-item"><i className="fas fa-copy"></i> Copy/paste / Right-click</div>
+                <div className="ai-monitor-item"><i className="fas fa-window-restore"></i> Minimizing window</div>
+                <div className="ai-monitor-item"><i className="fas fa-keyboard"></i> DevTools shortcuts</div>
               </div>
               <div className="ai-violation-warning">
                 <i className="fas fa-exclamation-triangle"></i>
-                After <strong>3 violations</strong>, the test will be automatically submitted.
+                After <strong>3 violations</strong> (detected via the triggers above), your exam will be <strong>automatically submitted</strong>.
               </div>
             </div>
           </div>
@@ -234,6 +250,7 @@ const AssessmentInstructions = () => {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 };

@@ -431,6 +431,7 @@ function HrCandidateDetails() {
   const navigate = useNavigate();
 
   const [candidate, setCandidate] = useState(null);
+  const [detailedResults, setDetailedResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -439,14 +440,12 @@ function HrCandidateDetails() {
       try {
         const res = await api.get(`/hrs/candidates/${id}`);
         setCandidate(res.data.candidate);
+        setDetailedResults(res.data.detailedResults || []);
       } catch (err) {
         if (err.response?.status === 403) {
-          // 🔥 No plan / views exhausted
-          navigate("/payments/plans", {
-            state: { fromCandidateId: id }
-          });
+          setError("You have reached the limit of candidate profile views for your current plan. Please upgrade your plan to view more details.");
         } else if (err.response?.status === 401) {
-          navigate("/hr/login");
+          navigate("/hrs/login");
         } else {
           setError("Failed to load candidate details");
         }
@@ -459,7 +458,25 @@ function HrCandidateDetails() {
   }, [id, navigate]);
 
   if (loading) return <h3>Loading...</h3>;
-  if (error) return <h3 className="text-danger">{error}</h3>;
+  if (error) {
+    return (
+      <div className="container mt-5 text-center">
+        <div className="card shadow-sm border-danger p-5">
+          <i className="fas fa-lock text-danger mb-3" style={{ fontSize: '3rem' }}></i>
+          <h3 className="text-danger mb-3">Access Denied</h3>
+          <p className="lead">{error}</p>
+          <div className="mt-4">
+            <button className="btn btn-secondary me-3" onClick={() => navigate("/hr/dashboard")}>
+              Go to Dashboard
+            </button>
+            <button className="btn btn-primary" onClick={() => navigate("/payments/plans", { state: { fromCandidateId: id } })}>
+              Upgrade Plan Now
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (!candidate) return <h3>No candidate data found</h3>;
 
   return (
@@ -477,10 +494,74 @@ function HrCandidateDetails() {
 
           <button
             className="btn btn-secondary mt-3"
-            onClick={() => navigate("/hr/candidates")}
+            onClick={() => navigate("/hr/dashboard")}
           >
-            Back to Candidates
+            <i className="fas fa-arrow-left"></i> Back to Dashboard
           </button>
+        </div>
+      </div>
+
+      <div className="card mt-4 mb-5">
+        <div className="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+          <h4 className="mb-0">Assessment History</h4>
+          <span className="badge bg-primary">{detailedResults.length} Attempts</span>
+        </div>
+        <div className="card-body p-0">
+          <div className="table-responsive">
+            <table className="table table-hover mb-0">
+              <thead className="table-light">
+                <tr>
+                  <th>Subject</th>
+                  <th>Level</th>
+                  <th>Score</th>
+                  <th>Date & Time</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detailedResults.length > 0 ? (
+                  detailedResults.map((res, index) => (
+                    <tr key={index}>
+                      <td className="fw-bold">{res.subject}</td>
+                      <td>Level {res.level}</td>
+                      <td>
+                        <div className="d-flex align-items-center">
+                          <div className="progress flex-grow-1 me-2" style={{height: '6px'}}>
+                            <div 
+                              className={`progress-bar ${res.score >= 60 ? 'bg-success' : 'bg-danger'}`} 
+                              role="progressbar" 
+                              style={{width: `${res.score}%`}}
+                            ></div>
+                          </div>
+                          <span>{res.score}%</span>
+                        </div>
+                      </td>
+                      <td className="text-muted">
+                        {new Date(res.attemptedAt).toLocaleString()}
+                      </td>
+                      <td>
+                        {res.score >= 60 ? (
+                          <span className="badge bg-success-light text-success border border-success">
+                            <i className="fas fa-check-circle me-1"></i> Passed
+                          </span>
+                        ) : (
+                          <span className="badge bg-danger-light text-danger border border-danger">
+                            <i className="fas fa-times-circle me-1"></i> Failed
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan="5" className="text-center py-4 text-muted">
+                      No assessment attempts recorded for this candidate yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>

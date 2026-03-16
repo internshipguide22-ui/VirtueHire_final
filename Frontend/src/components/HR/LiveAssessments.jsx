@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Trash2, Edit, Eye, AlertTriangle } from 'lucide-react';
+import { Trash2, Lock, Unlock, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
 import api from '../../services/api';
 import './LiveAssessments.css';
 
@@ -21,12 +21,26 @@ const LiveAssessments = ({ hr, refreshTrigger }) => {
     setLoading(true);
     setError(null);
     try {
+      // Endpoint updated to match backend
       const res = await api.get('/hrs/assessments/live', { withCredentials: true });
       setAssessments(res.data.assessments || []);
     } catch (err) {
+      console.error("Error fetching assessments:", err);
       setError("Failed to load assessments. Internal Server Error.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const toggleLock = async (ast) => {
+    const newLockStatus = !ast.isLocked;
+    try {
+      await api.put(`/hrs/assessments/${ast.id}/lock?lock=${newLockStatus}`, {}, { withCredentials: true });
+      setAssessments(prev => prev.map(a => 
+        a.id === ast.id ? { ...a, isLocked: newLockStatus } : a
+      ));
+    } catch (err) {
+      alert("Failed to update test status.");
     }
   };
 
@@ -39,8 +53,8 @@ const LiveAssessments = ({ hr, refreshTrigger }) => {
     if (!testToDelete) return;
     setIsDeleting(true);
     try {
-      await api.delete(`/hrs/assessments/${encodeURIComponent(testToDelete.subject)}`, { withCredentials: true });
-      setAssessments(prev => prev.filter(a => a.subject !== testToDelete.subject));
+      await api.delete(`/hrs/assessments/${testToDelete.id}`, { withCredentials: true });
+      setAssessments(prev => prev.filter(a => a.id !== testToDelete.id));
       setShowDeleteModal(false);
       setTestToDelete(null);
     } catch (err) {
@@ -58,8 +72,8 @@ const LiveAssessments = ({ hr, refreshTrigger }) => {
     <div className="la-container">
       <div className="la-header">
         <div>
-           <h2>Live Assessments</h2>
-           <p>Manage currently active question banks and configurations.</p>
+           <h2>Manage Assessments</h2>
+           <p>Control availability, monitoring configurations, and active test banks.</p>
         </div>
       </div>
 
@@ -77,27 +91,49 @@ const LiveAssessments = ({ hr, refreshTrigger }) => {
             <table className="la-table">
               <thead>
                 <tr>
-                  <th>Test Name (Subject)</th>
+                  <th>Test Name</th>
                   <th>Sections</th>
-                  <th>Total Questions</th>
-                  <th>Total Time (Mins)</th>
+                  <th>Questions</th>
+                  <th>Duration</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {assessments.map((ast, idx) => (
-                  <tr key={idx}>
-                    <td className="la-fw-600">{ast.subject}</td>
+                {assessments.map((ast) => (
+                  <tr key={ast.id} className={ast.isLocked ? "la-row-locked" : ""}>
+                    <td className="la-fw-600">
+                      <div className="la-test-info">
+                        {ast.assessmentName}
+                        {ast.isLocked && <span className="la-lock-tag"><Lock size={12} /> Locked</span>}
+                      </div>
+                    </td>
                     <td>
                       <span className="la-badge la-badge-gray">{ast.sectionCount} Sections</span>
                     </td>
-                    <td>{ast.totalQuestions} Questions</td>
+                    <td>{ast.totalQuestions} Qs</td>
                     <td>{ast.totalTime} Mins</td>
-                    <td><span className="la-badge la-badge-success">Active</span></td>
+                    <td>
+                      {ast.isLocked ? (
+                        <span className="la-badge la-badge-danger">Locked</span>
+                      ) : (
+                        <span className="la-badge la-badge-success">Active</span>
+                      )}
+                    </td>
                     <td>
                       <div className="la-action-btns">
-                        <button className="la-btn-icon la-text-danger" onClick={() => initDelete(ast)}>
+                        <button 
+                          className={`la-btn-icon ${ast.isLocked ? 'la-text-primary' : 'la-text-warning'}`} 
+                          onClick={() => toggleLock(ast)}
+                          title={ast.isLocked ? "Unlock Test" : "Lock Test"}
+                        >
+                           {ast.isLocked ? <Unlock size={18} /> : <Lock size={18} />}
+                        </button>
+                        <button 
+                          className="la-btn-icon la-text-danger" 
+                          onClick={() => initDelete(ast)}
+                          title="Delete Test"
+                        >
                            <Trash2 size={18} />
                         </button>
                       </div>
@@ -119,10 +155,7 @@ const LiveAssessments = ({ hr, refreshTrigger }) => {
             </div>
             <div className="la-modal-body">
                <h3>Delete Assessment?</h3>
-               <p>Are you sure you want to delete <strong>{testToDelete?.subject}</strong>? This will permanently remove its question bank and section configurations.</p>
-               <div className="la-alert la-alert-warning mt-3">
-                  <small><strong>Note:</strong> Candidate test history for this subject will be preserved, but new candidates cannot take this test.</small>
-               </div>
+               <p>Are you sure you want to permanently delete <strong>{testToDelete?.assessmentName}</strong>? This cannot be undone.</p>
             </div>
             <div className="la-modal-footer">
                <button className="la-btn la-btn-outline" onClick={() => setShowDeleteModal(false)} disabled={isDeleting}>Cancel</button>

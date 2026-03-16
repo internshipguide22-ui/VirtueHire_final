@@ -16,6 +16,7 @@ const AssessmentLevel = () => {
   const [timeLeft, setTimeLeft] = useState(0);
   const [isLocked, setIsLocked] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [candidate, setCandidate] = useState(null);
   const timerRef = useRef(null);
   const mountedRef = useRef(false);
 
@@ -28,16 +29,21 @@ const AssessmentLevel = () => {
 
     const fetchStatus = async () => {
       try {
+        const candData = JSON.parse(localStorage.getItem("candidate") || "{}");
+        setCandidate(candData);
+
         const res = await api.get(`/assessment/status/${subject}`, { withCredentials: true });
         if (res.data?.error) {
           setError(res.data.error);
           setIsLocked(true);
+          setLoading(false);
           return;
         }
         const nextLevel = Number(res.data.nextLevel) || 1;
         if (nextLevel < levelNum) {
           setError("You cannot attempt this level.");
           setIsLocked(true);
+          setLoading(false);
           return;
         }
         await fetchQuestions();
@@ -45,6 +51,7 @@ const AssessmentLevel = () => {
         console.error("Status check failed:", err);
         setError("Failed to check level status. Make sure you are logged in.");
         setIsLocked(true);
+        setLoading(false);
       }
     };
 
@@ -111,6 +118,156 @@ const AssessmentLevel = () => {
     return `${m}:${s}`;
   };
 
+  const logActivity = async (eventType, details = "") => {
+    if (!candidate || submitted) return;
+    try {
+      await api.post("/monitoring/log", {
+        candidateId: candidate.id,
+        candidateName: candidate.fullName || candidate.name,
+        assessmentName: subject,
+        section: sectionMetadata.name,
+        questionNumber: currentQuestionIndex + 1,
+        eventType,
+        eventDetails: details,
+        violationCount,
+        timeLeft
+      }, { withCredentials: true });
+    } catch (err) {
+      console.error("Failed to log activity:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (!loading && questions.length > 0) {
+        logActivity("EXAM_STARTED", "Candidate started the level");
+    }
+  }, [loading]);
+
+  useEffect(() => {
+    if (currentQuestionIndex > 0 || questions.length > 0) {
+        logActivity("QUESTION_CHANGED", `Moved to question ${currentQuestionIndex + 1}`);
+    }
+  }, [currentQuestionIndex]);
+
+  // Auto-save answers every 30 seconds
+  useEffect(() => {
+    if (submitted || isLocked || questions.length === 0) return;
+
+    const autoSaveInterval = setInterval(() => {
+        const formattedAnswers = {};
+        questions.forEach(q => {
+            formattedAnswers[q.id.toString()] = answers[q.id] || "";
+        });
+
+        api.post(`/assessment/${subject}/submit/${levelNum}?autosave=true`, {
+            answers: formattedAnswers,
+            violations: violationCount,
+            lastActivity,
+            isAutoSave: true
+        }, { withCredentials: true }).catch(err => console.error("Auto-save failed:", err));
+        
+        logActivity("AUTO_SAVE", "Answers auto-saved");
+    }, 30000);
+
+    return () => clearInterval(autoSaveInterval);
+  }, [answers, questions, submitted, isLocked]);
+
+  const [violationCount, setViolationCount] = useState(0);
+  const [lastActivity, setLastActivity] = useState("");
+  const MAX_VIOLATIONS = 3;
+
+  useEffect(() => {
+    if (violationCount >= MAX_VIOLATIONS && !submitted) {
+      alert("Maximum violations reached. Your exam is being submitted.");
+      handleSubmit(null, true);
+    }
+  }, [violationCount]);
+
+  const enterFullscreen = () => {
+    const element = document.documentElement;
+    if (element.requestFullscreen) {
+      element.requestFullscreen().catch(err => {
+        console.error(`Error attempting to enable full-screen mode: ${err.message}`);
+      });
+    }
+  };
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden" && !submitted) {
+        setViolationCount(prev => prev + 1);
+        setLastActivity("Tab switched");
+        logActivity("TAB_SWITCH", "Candidate switched tabs");
+        alert("Tab switching is not allowed during the exam.");
+      }
+    };
+
+    const handleFullscreenChange = () => {
+      if (!document.fullscreenElement && !submitted) {
+        setViolationCount(prev => prev + 1);
+        setLastActivity("Fullscreen exited");
+        logActivity("FULLSCREEN_EXIT", "Candidate exited fullscreen");
+        alert("Exiting fullscreen is not allowed during the exam. Re-entering fullscreen...");
+        enterFullscreen();
+      }
+    };
+
+    const handleContextMenu = (e) => e.preventDefault();
+
+    const handleKeyDown = (e) => {
+      // Block F12 (123), Ctrl+Shift+I (73), J (74), C (67)
+      if (
+        e.keyCode === 123 || 
+        (e.ctrlKey && e.shiftKey && (e.keyCode === 73 || e.keyCode === 74 || e.keyCode === 67)) ||
+        (e.ctrlKey && (e.keyCode === 67 || e.keyCode === 86 || e.keyCode === 88 || e.keyCode === 65)) ||
+        (e.keyCode === 116) || // F5
+        (e.ctrlKey && e.keyCode === 82) // Ctrl+R
+      ) {
+        e.preventDefault();
+        setViolationCount(prev => prev + 1);
+        const details = "Blocked key combo: " + e.key;
+        setLastActivity(details);
+        logActivity("FORBIDDEN_KEY", details);
+        alert("This action is prohibited during the exam.");
+      }
+    };
+
+    const handleBlur = () => {
+      if (!submitted) {
+        setViolationCount(prev => prev + 1);
+        setLastActivity("Window focus lost");
+        logActivity("WINDOW_BLUR", "Exam window lost focus");
+      }
+    };
+
+    const handleBeforeUnload = (e) => {
+      if (!submitted) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("contextmenu", handleContextMenu);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("blur", handleBlur);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    // Disable text selection
+    document.body.style.userSelect = "none";
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener("contextmenu", handleContextMenu);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.body.style.userSelect = "auto";
+    };
+  }, [submitted]);
+
   const handleAutoSubmit = () => {
     if (!submitted) {
         handleSubmit(null, true); 
@@ -137,7 +294,12 @@ const AssessmentLevel = () => {
 
       const res = await api.post(
         `/assessment/${subject}/submit/${levelNum}`,
-        formattedAnswers,
+        {
+            answers: formattedAnswers,
+            violations: violationCount,
+            lastActivity,
+            isAutoSubmit
+        },
         { withCredentials: true }
       );
 
@@ -151,18 +313,28 @@ const AssessmentLevel = () => {
       const passed = res.data.passed ?? (percentage !== null ? percentage >= 60 : score >= 60);
 
       setSubmitted(true);
+      logActivity("EXAM_SUBMITTED", isAutoSubmit ? "Auto-submitted due to violations or timeout" : "Manually submitted");
       
-      // Navigate to results (which decides if they can take the next level)
-      navigate("/assessment/result", {
-        state: {
-          score: percentage !== null ? percentage : score,
-          passed: !!passed,
-          level: levelNum,
-          subject,
-          isLastLevel: levelNum === Object.keys(QUESTION_COUNT).length, // approximate for now
-          autoSubmitted: isAutoSubmit
-        }
-      });
+      // Exit fullscreen if still in it
+      if (document.fullscreenElement) {
+        if (document.exitFullscreen) document.exitFullscreen();
+      }
+
+      // Navigate to results (or home if auto-submitted)
+      if (isAutoSubmit) {
+        navigate("/candidates/welcome");
+      } else {
+        navigate("/assessment/result", {
+          state: {
+            score: percentage !== null ? percentage : score,
+            passed: !!passed,
+            level: levelNum,
+            subject,
+            isLastLevel: levelNum === Object.keys(QUESTION_COUNT).length,
+            autoSubmitted: isAutoSubmit
+          }
+        });
+      }
     } catch (err) {
       console.error("Submit error:", err);
       const msg = err.response?.data?.error || err.response?.data?.message || "Error submitting answers. Please check your connection and try again.";
@@ -209,9 +381,24 @@ const AssessmentLevel = () => {
         top: 0,
         zIndex: 100
       }}>
-        <div>
-          <h5 style={{ margin: 0, fontWeight: "800", color: "#1e293b" }}>{subject}</h5>
-          <span style={{ fontSize: "0.85rem", color: "#64748b" }}>{sectionMetadata.name}</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "2rem" }}>
+          <div>
+            <h5 style={{ margin: 0, fontWeight: "800", color: "#1e293b" }}>{subject}</h5>
+            <span style={{ fontSize: "0.85rem", color: "#64748b" }}>{sectionMetadata.name}</span>
+          </div>
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+            padding: "6px 12px",
+            borderRadius: "6px",
+            backgroundColor: violationCount >= 2 ? "#fee2e2" : "#f1f5f9",
+            color: violationCount >= 2 ? "#ef4444" : "#475569",
+            fontWeight: "600",
+            fontSize: "0.9rem"
+          }}>
+            <i className="fas fa-shield-alt"></i> Violations: {violationCount}/3
+          </div>
         </div>
         {!isLocked && (
           <div style={{
@@ -237,20 +424,27 @@ const AssessmentLevel = () => {
         </button>
       </nav>
 
-      <div style={{ display: "flex", flex: 1, padding: "2rem", gap: "2rem" }}>
+      <div style={{ display: "flex", flex: 1, padding: "2rem", gap: "2rem", boxSizing: "border-box" }}>
         {/* Sidebar */}
         <div style={{
           width: "280px",
+          flexShrink: 0,
           backgroundColor: "#fff",
           borderRadius: "16px",
           padding: "1.5rem",
           boxShadow: "0 4px 15px rgba(0,0,0,0.03)",
           alignSelf: "flex-start",
           position: "sticky",
-          top: "100px"
+          top: "100px",
+          boxSizing: "border-box"
         }}>
           <h6 style={{ fontWeight: "700", marginBottom: "1rem" }}>Questions</h6>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "8px" }}>
+          <div style={{ 
+            display: "grid", 
+            gridTemplateColumns: "repeat(5, 1fr)", 
+            gap: "8px",
+            width: "100%"
+          }}>
             {questions.map((q, idx) => (
               <button
                 key={idx}
@@ -262,8 +456,12 @@ const AssessmentLevel = () => {
                   backgroundColor: answers[q.id] ? "#4f46e5" : (currentQuestionIndex === idx ? "#eef2ff" : "#fff"),
                   color: answers[q.id] ? "#fff" : (currentQuestionIndex === idx ? "#4f46e5" : "#64748b"),
                   fontWeight: "600",
-                  fontSize: "0.9rem",
-                  transition: "all 0.2s"
+                  fontSize: "0.85rem",
+                  transition: "all 0.2s",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: 0
                 }}
               >
                 {idx + 1}
@@ -281,7 +479,7 @@ const AssessmentLevel = () => {
         </div>
 
         {/* Question Area */}
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           {error ? (
             <div className="alert alert-danger shadow-sm">{error}</div>
           ) : currentQuestion ? (
@@ -292,7 +490,8 @@ const AssessmentLevel = () => {
               boxShadow: "0 4px 15px rgba(0,0,0,0.03)",
               minHeight: "400px",
               display: "flex",
-              flexDirection: "column"
+              flexDirection: "column",
+              boxSizing: "border-box"
             }}>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "1.5rem" }}>
                 <span style={{

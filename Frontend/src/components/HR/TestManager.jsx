@@ -28,37 +28,65 @@ const ProgressBar = ({ progress, visible }) => {
 };
 
 /* ── Section Row in Assessment Config ────────────────────── */
-const SectionRow = ({ section, index, allSections, maxAvailable, onChange, onRemove }) => (
-  <div className="tm-section-row">
-    <div className="tm-section-name-wrap">
-      <input type="text" value={section.sectionName} readOnly className="tm-input tm-input-readonly" />
-      <small className="tm-avail-hint">
-        <i className="fas fa-database" /> {maxAvailable} available
-      </small>
+const SectionRow = ({ section, index, allSubjectsInfo, onChange, onRemove }) => {
+  const selectedSubjectInfo = allSubjectsInfo.find(s => s.subject === section.subject);
+  const maxAvailable = selectedSubjectInfo ? selectedSubjectInfo.count : 0;
+
+  return (
+    <div className="tm-section-row">
+      <div className="tm-section-ctrl">
+        <label className="tm-ctrl-label">Question Bank (Subject)</label>
+        <select
+          className="tm-input"
+          value={section.subject}
+          onChange={e => onChange(index, 'subject', e.target.value)}
+        >
+          <option value="">-- Select Subject --</option>
+          {allSubjectsInfo.map(s => (
+            <option key={s.subject} value={s.subject}>
+              {s.subject} ({s.count} available)
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="tm-section-ctrl">
+        <label className="tm-ctrl-label">Questions (max {maxAvailable})</label>
+        <input
+          type="number" min="1" max={maxAvailable}
+          value={section.questionCount}
+          className="tm-input"
+          onChange={e => onChange(index, 'questionCount', Math.min(parseInt(e.target.value) || 1, maxAvailable))}
+          disabled={!section.subject}
+        />
+      </div>
+
+      <div className="tm-section-ctrl">
+        <label className="tm-ctrl-label">Minutes</label>
+        <input
+          type="number" min="1"
+          value={section.timeLimit}
+          className="tm-input"
+          onChange={e => onChange(index, 'timeLimit', parseInt(e.target.value) || 1)}
+        />
+      </div>
+
+      <div className="tm-section-ctrl">
+        <label className="tm-ctrl-label">Pass %</label>
+        <input
+          type="number" min="1" max="100"
+          value={section.passPercentage}
+          className="tm-input"
+          onChange={e => onChange(index, 'passPercentage', Math.min(parseInt(e.target.value) || 1, 100))}
+        />
+      </div>
+
+      <button className="tm-btn-remove" title="Remove section" onClick={() => onRemove(index)}>
+        <i className="fas fa-times" />
+      </button>
     </div>
-    <div className="tm-section-ctrl">
-      <label className="tm-ctrl-label">Questions</label>
-      <input
-        type="number" min="1" max={maxAvailable}
-        value={section.questionCount}
-        className="tm-input"
-        onChange={e => onChange(index, 'questionCount', Math.min(parseInt(e.target.value) || 1, maxAvailable))}
-      />
-    </div>
-    <div className="tm-section-ctrl">
-      <label className="tm-ctrl-label">Minutes</label>
-      <input
-        type="number" min="1"
-        value={section.timeLimit}
-        className="tm-input"
-        onChange={e => onChange(index, 'timeLimit', parseInt(e.target.value) || 1)}
-      />
-    </div>
-    <button className="tm-btn-remove" title="Remove section" onClick={() => onRemove(index)}>
-      <i className="fas fa-times" />
-    </button>
-  </div>
-);
+  );
+};
 
 /* ============================================================
    MAIN COMPONENT
@@ -76,16 +104,16 @@ const TestManager = ({ hr, onSuccess }) => {
   const removeToast = (id) => setToasts(prev => prev.filter(t => t.id !== id));
 
   /* ---------- shared state ---------- */
-  const [allSubjects, setAllSubjects] = useState([]);
+  const [allSubjectsInfo, setAllSubjectsInfo] = useState([]);
 
-  const fetchSubjects = useCallback(async () => {
+  const fetchSubjectsInfo = useCallback(async () => {
     try {
-      const res = await api.get('/hrs/subjects', { withCredentials: true });
-      setAllSubjects(res.data.subjects || []);
+      const res = await api.get('/hrs/subjects-info', { withCredentials: true });
+      setAllSubjectsInfo(res.data.subjects || []); // Expecting [{subject: "Aptitude", count: 50}, ...]
     } catch { /* silent */ }
   }, []);
 
-  useEffect(() => { fetchSubjects(); }, [fetchSubjects]);
+  useEffect(() => { fetchSubjectsInfo(); }, [fetchSubjectsInfo]);
 
   /* =====================================================
      SECTION 1 — QUESTION BANK UPLOAD
@@ -95,7 +123,7 @@ const TestManager = ({ hr, onSuccess }) => {
   const [uploadTestName, setUploadTestName] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadStatus, setUploadStatus] = useState(null); // {ok, count, sections}
+  const [uploadStatus, setUploadStatus] = useState(null);
 
   const handleDrag = useCallback(e => {
     e.preventDefault(); e.stopPropagation();
@@ -118,7 +146,6 @@ const TestManager = ({ hr, onSuccess }) => {
     setUploadStatus(null);
   };
 
-  /* Client-side CSV validation */
   const validateCSV = (content) => {
     return new Promise((resolve, reject) => {
       Papa.parse(content, {
@@ -157,7 +184,6 @@ const TestManager = ({ hr, onSuccess }) => {
     setUploadStatus(null);
 
     try {
-      // Validate first
       const text = await file.text();
       let meta;
       try {
@@ -187,7 +213,7 @@ const TestManager = ({ hr, onSuccess }) => {
       setUploadProgress(100);
       setUploadStatus({ ok: true, count: meta.count, sections: meta.sections });
       addToast(`Upload Successful! ${meta.count} questions uploaded. Sections: ${meta.sections.join(', ')}`, 'success');
-      fetchSubjects();
+      fetchSubjectsInfo();
       setFile(null);
       setUploadTestName('');
     } catch (err) {
@@ -204,55 +230,28 @@ const TestManager = ({ hr, onSuccess }) => {
      SECTION 2 — ASSESSMENT CREATION
      ===================================================== */
   const [assessmentName, setAssessmentName] = useState('');
-  const [selectedSubject, setSelectedSubject] = useState('');
-  const [availableSections, setAvailableSections] = useState([]);  // from DB
-  const [chosenSections, setChosenSections] = useState([]);         // in table
-  const [sectionToAdd, setSectionToAdd] = useState('');
-  const [loadingSections, setLoadingSections] = useState(false);
+  const [description, setDescription] = useState('');
+  const [chosenSections, setChosenSections] = useState([{ subject: '', questionCount: 10, timeLimit: 10, passPercentage: 60 }]);
   const [savingAssessment, setSavingAssessment] = useState(false);
 
-  const fetchSections = async (subject) => {
-    if (!subject) { setAvailableSections([]); setChosenSections([]); return; }
-    setLoadingSections(true);
-    try {
-      const res = await api.get(`/hrs/questions/sections?subject=${encodeURIComponent(subject)}`, { withCredentials: true });
-      const secs = res.data.sections || [];
-      setAvailableSections(secs);
-      // Auto-load all sections into config table
-      setChosenSections(secs.map(s => ({
-        sectionNumber: s.level,
-        sectionName: s.sectionName,
-        questionCount: Math.min(10, s.availableQuestions),
-        timeLimit: 10,
-        maxAvailable: s.availableQuestions
-      })));
-    } catch {
-      addToast('Failed to fetch sections from Question Bank.', 'error');
-    } finally {
-      setLoadingSections(false);
-    }
-  };
-
   const addSection = () => {
-    if (!sectionToAdd) return;
-    const already = chosenSections.find(s => s.sectionName === sectionToAdd);
-    if (already) { addToast('Section already added.', 'error'); return; }
-    const found = availableSections.find(s => s.sectionName === sectionToAdd);
-    if (!found) return;
-    setChosenSections(prev => [...prev, {
-      sectionNumber: found.level,
-      sectionName: found.sectionName,
-      questionCount: Math.min(10, found.availableQuestions),
-      timeLimit: 10,
-      maxAvailable: found.availableQuestions
-    }]);
-    setSectionToAdd('');
+    setChosenSections(prev => [...prev, { subject: '', questionCount: 10, timeLimit: 10, passPercentage: 60 }]);
   };
 
   const updateSection = (i, field, value) => {
     setChosenSections(prev => {
       const copy = [...prev];
       copy[i] = { ...copy[i], [field]: value };
+      
+      // If subject changed, validate max questions immediately
+      if (field === 'subject') {
+         const info = allSubjectsInfo.find(s => s.subject === value);
+         const max = info ? info.count : 0;
+         if (copy[i].questionCount > max) {
+            copy[i].questionCount = max;
+         }
+      }
+      
       return copy;
     });
   };
@@ -263,25 +262,32 @@ const TestManager = ({ hr, onSuccess }) => {
 
   const handleSaveAssessment = async () => {
     if (!assessmentName.trim()) { addToast('Please enter an assessment name.', 'error'); return; }
-    if (!selectedSubject) { addToast('Please select a subject bank.', 'error'); return; }
     if (chosenSections.length === 0) { addToast('Please add at least one section.', 'error'); return; }
+    
+    // Validate sections
+    for (let i = 0; i < chosenSections.length; i++) {
+        const sec = chosenSections[i];
+        if (!sec.subject) {
+            addToast(`Please select a subject for Section ${i+1}.`, 'error'); return;
+        }
+        if (sec.questionCount < 1) {
+            addToast(`Section ${i+1} must have at least 1 question.`, 'error'); return;
+        }
+    }
 
     setSavingAssessment(true);
     try {
-      const payload = chosenSections.map(c => ({
-        sectionNumber: c.sectionNumber,
-        sectionName: c.sectionName,
-        timeLimit: c.timeLimit,
-        questionCount: c.questionCount,
-        subject: selectedSubject
-      }));
+      const payload = {
+          assessmentName,
+          description,
+          sections: chosenSections
+      };
       await api.post('/hrs/assessments/create', payload, { withCredentials: true });
       addToast(`Assessment "${assessmentName}" created successfully!`, 'success');
       if (onSuccess) onSuccess();
       setAssessmentName('');
-      setSelectedSubject('');
-      setChosenSections([]);
-      setAvailableSections([]);
+      setDescription('');
+      setChosenSections([{ subject: '', questionCount: 10, timeLimit: 10, passPercentage: 60 }]);
     } catch (err) {
       addToast(err.response?.data?.error || 'Failed to save assessment.', 'error');
     } finally {
@@ -314,7 +320,7 @@ const TestManager = ({ hr, onSuccess }) => {
           </div>
           <div>
             <h3 className="tm-card-title">Question Bank Upload</h3>
-            <p className="tm-card-desc">Upload a CSV file containing questions for multiple sections in one go.</p>
+            <p className="tm-card-desc">Upload a CSV file containing questions for multiple subjects in one go.</p>
           </div>
         </div>
 
@@ -389,7 +395,7 @@ const TestManager = ({ hr, onSuccess }) => {
                 <div>
                   <strong>Upload Successful</strong>
                   <p>Total Questions Uploaded: <strong>{uploadStatus.count}</strong></p>
-                  <p>Sections Detected: <strong>{uploadStatus.sections.join(', ')}</strong></p>
+                  <p>Subjects Detected: <strong>{uploadStatus.sections.join(', ')}</strong></p>
                 </div>
               </>
             ) : (
@@ -426,7 +432,7 @@ const TestManager = ({ hr, onSuccess }) => {
           </div>
           <div>
             <h3 className="tm-card-title">Assessment Creation</h3>
-            <p className="tm-card-desc">Create assessments using sections already stored in the Question Bank.</p>
+            <p className="tm-card-desc">Create dynamically generated assessments by pulling randomized questions from the available subjects.</p>
           </div>
         </div>
 
@@ -436,77 +442,62 @@ const TestManager = ({ hr, onSuccess }) => {
           <input
             type="text"
             className="tm-input tm-input-lg"
-            placeholder="e.g., Java Backend Test, Full Stack Developer Test"
+            placeholder="e.g., Senior Frontend Engineer Assessment"
             value={assessmentName}
             onChange={e => setAssessmentName(e.target.value)}
           />
         </div>
-
-        {/* Subject Bank Selector */}
+        
+        {/* Description */}
         <div className="tm-field-group">
-          <label className="tm-label">Select Question Bank <span className="tm-required">*</span></label>
-          <p className="tm-field-hint"><i className="fas fa-info-circle" /> Sections are dynamically populated from the Question Bank database based on your selection.</p>
-          <select
+          <label className="tm-label">Description <span className="tm-optional">(optional)</span></label>
+          <textarea
             className="tm-input"
-            value={selectedSubject}
-            onChange={e => { setSelectedSubject(e.target.value); fetchSections(e.target.value); }}
-          >
-            <option value="">-- Select a Subject Bank --</option>
-            {allSubjects.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
+            rows="2"
+            placeholder="e.g., Covers React, CSS, and basic algorithms."
+            value={description}
+            onChange={e => setDescription(e.target.value)}
+          />
         </div>
 
-        {loadingSections && (
-          <div className="tm-loading-sections">
-            <i className="fas fa-spinner fa-spin" /> Loading sections from database...
-          </div>
-        )}
-
         {/* Section Configuration Table */}
-        {chosenSections.length > 0 && (
-          <div className="tm-config-table-wrap">
-            <div className="tm-config-table-header">
-              <span>Section</span>
-              <span>Number of Questions</span>
-              <span>Time (minutes)</span>
-              <span>Remove</span>
-            </div>
-            {chosenSections.map((sec, i) => (
-              <SectionRow
-                key={i}
-                section={sec}
-                index={i}
-                allSections={availableSections}
-                maxAvailable={sec.maxAvailable}
-                onChange={updateSection}
-                onRemove={removeSection}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Add Section Row */}
-        {availableSections.length > 0 && (
-          <div className="tm-add-section-row">
-            <select
-              className="tm-input"
-              value={sectionToAdd}
-              onChange={e => setSectionToAdd(e.target.value)}
-            >
-              <option value="">-- Add a section --</option>
-              {availableSections
-                .filter(s => !chosenSections.some(c => c.sectionName === s.sectionName))
-                .map(s => (
-                  <option key={s.sectionName} value={s.sectionName}>
-                    {s.sectionName} ({s.availableQuestions} available)
-                  </option>
+        <div className="tm-sections-container">
+            <h4 className="tm-sections-title">Assessment Sections</h4>
+            <p className="tm-field-hint"><i className="fas fa-info-circle" /> Configure each section independently. Questions will be randomly pulled per candidate.</p>
+            
+            {chosenSections.length > 0 && (
+              <div className="tm-config-table-wrap">
+                {chosenSections.map((sec, i) => (
+                  <div key={i} className="tm-section-wrapper">
+                    <div className="tm-section-header">Section {i + 1}</div>
+                    <SectionRow
+                      section={sec}
+                      index={i}
+                      allSubjectsInfo={allSubjectsInfo}
+                      onChange={updateSection}
+                      onRemove={removeSection}
+                    />
+                  </div>
                 ))}
-            </select>
-            <button className="tm-btn tm-btn-outline" onClick={addSection} disabled={!sectionToAdd}>
-              <i className="fas fa-plus" /> Add Section
-            </button>
-          </div>
-        )}
+              </div>
+            )}
+            
+            {allSubjectsInfo.length === 0 && (
+               <div className="tm-empty-state">
+                  <i className="fas fa-database" />
+                  <p>No subjects found in the Question Bank. Please upload a CSV first.</p>
+               </div>
+            )}
+
+            {/* Add Section Button */}
+            {allSubjectsInfo.length > 0 && (
+              <div className="tm-add-section-row">
+                <button className="tm-btn tm-btn-outline" onClick={addSection}>
+                  <i className="fas fa-plus" /> Add Another Section
+                </button>
+              </div>
+            )}
+        </div>
 
         {/* Save Button */}
         <div className="tm-save-row">
@@ -516,8 +507,8 @@ const TestManager = ({ hr, onSuccess }) => {
             disabled={savingAssessment || chosenSections.length === 0}
           >
             {savingAssessment
-              ? <><i className="fas fa-spinner fa-spin" /> Saving...</>
-              : <><i className="fas fa-save" /> Save Assessment Settings</>}
+              ? <><i className="fas fa-spinner fa-spin" /> Publishing...</>
+              : <><i className="fas fa-save" /> Publish Assessment</>}
           </button>
         </div>
       </div>

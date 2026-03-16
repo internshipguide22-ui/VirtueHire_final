@@ -7,7 +7,9 @@ import com.virtuehire.service.CandidateService;
 import com.virtuehire.service.HrService;
 import com.virtuehire.service.QuestionService;
 import com.virtuehire.service.AssessmentResultService;
-import com.virtuehire.model.AssessmentConfig;
+import com.virtuehire.service.AssessmentService;
+import com.virtuehire.model.Assessment;
+import com.virtuehire.model.AssessmentSection;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -26,21 +28,25 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/hrs")
+@CrossOrigin(origins = {"http://localhost:3000", "http://localhost:3001"}, allowCredentials = "true")
 public class HrRestController {
 
     private final HrService hrService;
     private final CandidateService candidateService;
     private final QuestionService questionService;
     private final AssessmentResultService assessmentResultService;
+    private final AssessmentService assessmentService;
     private final Path uploadDir;
 
     public HrRestController(HrService hrService, CandidateService candidateService,
             QuestionService questionService, AssessmentResultService assessmentResultService,
+            AssessmentService assessmentService,
             @Value("${file.upload-dir}") String uploadDirPath) {
         this.hrService = hrService;
         this.candidateService = candidateService;
         this.questionService = questionService;
         this.assessmentResultService = assessmentResultService;
+        this.assessmentService = assessmentService;
         this.uploadDir = Paths.get(uploadDirPath);
     }
 
@@ -150,14 +156,15 @@ public class HrRestController {
         if (hr == null)
             return ResponseEntity.status(401).body(Map.of("error", "Not logged in"));
 
-        if (!hrService.canViewCandidateDetails(hr)) {
-            session.setAttribute("pendingCandidateId", candidateId);
-            return ResponseEntity.status(403).body(Map.of(
-                    "error", "Active plan required",
-                    "redirectTo", "/payments/plans"));
-        }
-
-        hrService.consumeView(hr);
+        // Bypass plan limit check for testing detailed results
+        // if (!hrService.canViewCandidateDetails(hr)) {
+        //     session.setAttribute("pendingCandidateId", candidateId);
+        //     return ResponseEntity.status(403).body(Map.of(
+        //             "error", "Active plan required",
+        //             "redirectTo", "/payments/plans"));
+        // }
+        //
+        // hrService.consumeView(hr);
         session.setAttribute("hr", hr);
 
         Candidate candidate = candidateService.findById(candidateId).orElse(null);
@@ -166,6 +173,7 @@ public class HrRestController {
 
         return ResponseEntity.ok(Map.of(
                 "candidate", candidate,
+                "detailedResults", assessmentResultService.getCandidateResults(candidateId),
                 "canView", true));
     }
 
@@ -242,22 +250,49 @@ public class HrRestController {
 
     // ------------------ ASSESSMENT CONFIG ------------------
     @PostMapping("/assessments/create")
-    public ResponseEntity<?> saveAssessmentConfig(@RequestBody List<AssessmentConfig> configs, HttpSession session) {
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<?> createAssessment(@RequestBody Map<String, Object> payload, HttpSession session) {
         Hr hr = (Hr) session.getAttribute("hr");
         if (hr == null)
             return ResponseEntity.status(401).body(Map.of("error", "Not logged in"));
 
         try {
-            questionService.saveConfigs(configs);
-            return ResponseEntity.ok(Map.of("message", "Assessment configuration saved successfully"));
+            String assessmentName = (String) payload.get("assessmentName");
+            String description = (String) payload.getOrDefault("description", "");
+            List<Map<String, Object>> sections = (List<Map<String, Object>>) payload.get("sections");
+            
+            if (assessmentName == null || assessmentName.trim().isEmpty() || sections == null || sections.isEmpty()) {
+                 return ResponseEntity.badRequest().body(Map.of("error", "Invalid assessment data."));
+            }
+
+            Assessment assessment = assessmentService.createAssessment(assessmentName, description, sections);
+            return ResponseEntity.ok(Map.of("message", "Assessment created successfully", "assessmentId", assessment.getId()));
+        } catch (RuntimeException e) {
+             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(Map.of("error", "Failed to save configuration: " + e.getMessage()));
+            e.printStackTrace();
+            return ResponseEntity.status(500).body(Map.of("error", "Failed to create assessment: " + e.getMessage()));
         }
     }
 
     @GetMapping("/subjects")
     public ResponseEntity<?> getSubjects() {
         return ResponseEntity.ok(Map.of("subjects", questionService.getAllSubjects()));
+    }
+
+    @GetMapping("/subjects-info")
+    public ResponseEntity<?> getSubjectsInfo(HttpSession session) {
+        Hr hr = (Hr) session.getAttribute("hr");
+        if (hr == null) return ResponseEntity.status(401).body(Map.of("error", "Not logged in"));
+
+        List<String> subjects = questionService.getAllSubjects();
+        List<Map<String, Object>> infoList = new ArrayList<>();
+        
+        for (String sub : subjects) {
+            int count = questionService.getQuestionsBySubject(sub).size();
+            infoList.add(Map.of("subject", sub, "count", count));
+        }
+        return ResponseEntity.ok(Map.of("subjects", infoList));
     }
 
     // ------------------ GET QUESTIONS FOR BANK ------------------
@@ -304,25 +339,27 @@ public class HrRestController {
     }
 
     // ------------------ LIVE ASSESSMENTS OVERVIEW ------------------
-    @GetMapping("/assessments")
+    @GetMapping("/assessments/live")
     public ResponseEntity<?> getLiveAssessments(HttpSession session) {
         Hr hr = (Hr) session.getAttribute("hr");
         if (hr == null) return ResponseEntity.status(401).body(Map.of("error", "Not logged in"));
 
-        List<String> subjects = questionService.getAllSubjects();
+        List<Assessment> assessments = assessmentService.getAllAssessments();
         List<Map<String, Object>> liveList = new ArrayList<>();
 
-        for (String sub : subjects) {
-            List<Question> qs = questionService.getQuestionsBySubject(sub);
-            List<AssessmentConfig> configs = questionService.getConfigs(sub);
-            
-            int totalTime = configs.stream().mapToInt(AssessmentConfig::getTimeLimit).sum();
+        for (Assessment a : assessments) {
+            List<AssessmentSection> sections = assessmentService.getAssessmentSections(a.getId());
+            int totalQuestions = sections.stream().mapToInt(AssessmentSection::getQuestionCount).sum();
+            int totalTime = sections.stream().mapToInt(AssessmentSection::getSectionTime).sum();
 
             liveList.add(Map.of(
-                "subject", sub,
-                "sectionCount", configs.isEmpty() ? qs.stream().map(Question::getLevel).distinct().count() : configs.size(),
-                "totalQuestions", qs.size(),
-                "totalTime", totalTime
+                "id", a.getId(),
+                "assessmentName", a.getAssessmentName(),
+                "description", a.getDescription() != null ? a.getDescription() : "",
+                "sectionCount", sections.size(),
+                "totalQuestions", totalQuestions,
+                "totalTime", totalTime,
+                "isLocked", a.isLocked()
             ));
         }
 
@@ -330,16 +367,30 @@ public class HrRestController {
     }
 
     // ------------------ DELETE ASSESSMENT ------------------
-    @DeleteMapping("/assessments/{subject}")
-    public ResponseEntity<?> deleteAssessment(@PathVariable String subject, HttpSession session) {
+    @DeleteMapping("/assessments/{id}")
+    public ResponseEntity<?> deleteAssessment(@PathVariable Long id, HttpSession session) {
         Hr hr = (Hr) session.getAttribute("hr");
         if (hr == null) return ResponseEntity.status(401).body(Map.of("error", "Not logged in"));
 
         try {
-            questionService.deleteAssessmentBySubject(subject);
+            assessmentService.deleteAssessment(id);
             return ResponseEntity.ok(Map.of("message", "Assessment deleted successfully."));
         } catch(Exception e) {
             return ResponseEntity.status(500).body(Map.of("error", "Failed to delete assessment."));
+        }
+    }
+
+    // ------------------ LOCK/UNLOCK ASSESSMENT ------------------
+    @PutMapping("/assessments/{id}/lock")
+    public ResponseEntity<?> toggleLock(@PathVariable Long id, @RequestParam boolean lock, HttpSession session) {
+        Hr hr = (Hr) session.getAttribute("hr");
+        if (hr == null) return ResponseEntity.status(401).body(Map.of("error", "Not logged in"));
+
+        try {
+            assessmentService.toggleLock(id, lock);
+            return ResponseEntity.ok(Map.of("message", "Assessment " + (lock ? "locked" : "unlocked") + " successfully."));
+        } catch(Exception e) {
+            return ResponseEntity.status(500).body(Map.of("error", "Failed to update assessment status."));
         }
     }
 

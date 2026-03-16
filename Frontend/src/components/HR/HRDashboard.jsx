@@ -14,7 +14,9 @@ import {
 } from 'lucide-react';
 import TestManager from './TestManager';
 import LiveAssessments from './LiveAssessments';
+import LiveMonitoring from './LiveMonitoring';
 import './HRDashboard.css';
+import { Monitor } from 'lucide-react';
 
 const API_BASE = 'http://localhost:8081/api/hrs';
 
@@ -194,6 +196,12 @@ const HRDashboard = () => {
             onClick={() => setActiveTab('manage')}
           >
             <Settings size={20} /> Manage Tests
+          </li>
+          <li 
+            className={`hr-nav-item ${activeTab === 'monitoring' ? 'active' : ''}`}
+            onClick={() => setActiveTab('monitoring')}
+          >
+            <Monitor size={20} /> Live Monitoring
           </li>
         </ul>
 
@@ -378,7 +386,7 @@ const HRDashboard = () => {
                                         </div>
                                     </td>
                                     <td>
-                                        {r.detailedResults?.slice(0, 2).map((dr, i) => (
+                                        {r.detailedResults?.map((dr, i) => (
                                             <div key={i} style={{fontSize: '12px', marginBottom: '4px'}}>
                                                 {dr.subject} (L{dr.level}): <strong>{dr.score}%</strong>
                                             </div>
@@ -404,6 +412,10 @@ const HRDashboard = () => {
                  <LiveAssessments hr={hr} refreshTrigger={success} />
                </div>
             </div>
+        )}
+
+        {activeTab === 'monitoring' && (
+            <LiveMonitoring />
         )}
       </main>
     </div>

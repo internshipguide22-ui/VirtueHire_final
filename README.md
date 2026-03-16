@@ -1,6 +1,6 @@
 # VirtueHire — Recruitment Assessment Platform
 
-A full-stack online recruitment assessment platform that allows **HR teams** to upload questions, create assessments, and track candidate performance — and **candidates** to take section-based timed exams.
+A full-stack online recruitment assessment platform that allows **HR teams** to upload questions, create assessments, monitor candidates in real-time, and track performance — while **candidates** take secure, section-based timed exams.
 
 ---
 
@@ -8,11 +8,35 @@ A full-stack online recruitment assessment platform that allows **HR teams** to 
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, React Router v6, Axios, PapaParse, Lucide React |
-| Backend | Spring Boot 3.1.4, Spring Data JPA, Spring Mail |
+| Frontend | React 18, React Router v6, Axios, @stomp/stompjs, Lucide React |
+| Backend | Spring Boot 3.1.4, Spring Data JPA, Spring WebSocket (STOMP), Spring Mail |
 | Database | MySQL 8 |
 | CSV Parsing | Apache Commons CSV |
 | Build | Maven (backend), npm (frontend) |
+
+---
+
+## Key Features
+
+### 🛡️ Assessment Security (Anti-Cheating)
+- **Fullscreen Enforcement**: Exams automatically enter fullscreen. Exiting is tracked as a violation.
+- **Tab Switching Detection**: Uses Page Visibility API to detect and warn when candidates switch tabs or minimize the window.
+- **Input Restrictions**: Disabled right-click, copy, paste, and text selection to prevent external assistance.
+- **Keyboard Shortcut Blocking**: Disables F12, Ctrl+Shift+I, Ctrl+U, and other developer tool shortcuts.
+- **Auto-Submission**: If a candidate reaches **3 security violations**, the exam is automatically submitted and their access revoked.
+- **Auto-Save**: Answers are periodically saved to the cloud to prevent data loss on connection drop.
+
+### 🎥 Live Monitoring Dashboard (HR Side)
+- **Real-time Updates**: HR can monitor active candidates live via **WebSockets**.
+- **Violation Alerts**: Real-time alerts when candidates switch tabs or exit fullscreen.
+- **Activity Feed**: View exactly when each candidate started, finished, or committed a violation.
+- **Status Indicators**: Color-coded rows to quickly identify healthy vs. flagged exam attempts.
+
+### 📊 HR Management & Results
+- **Assessment Management**: Lock/Unlock active assessments to control access and safely delete assessments by ID.
+- **Detailed Profiles**: View candidate assessment history in a professional table including scores, subjects, and pass/fail status.
+- **Cumulative Results**: Automatic badge awarding (e.g., "Python Expert") based on performance across levels.
+- **Question Bank**: Dynamically search and manage questions uploaded via multi-section CSVs.
 
 ---
 
@@ -23,21 +47,22 @@ Virtue-Candidate/
 ├── src/                            # Spring Boot backend
 │   └── main/java/com/virtuehire/
 │       ├── controller/             # REST controllers (HR, Candidate, Assessment, Admin)
-│       ├── model/                  # JPA entities (Candidate, HR, Question, AssessmentConfig...)
+│       ├── model/                  # JPA entities (Candidate, HR, Question, ExamActivity...)
 │       ├── repository/             # Spring Data repositories
-│       └── service/                # Business logic
+│       ├── service/                # Business logic & WebSocket services
+│       └── config/                 # WebSocketConfig, Security configs
 ├── Frontend/                       # React frontend
 │   └── src/
 │       ├── components/
-│       │   ├── HR/                 # HR Dashboard, TestManager, LiveAssessments
-│       │   ├── assessment/         # AssessmentInstructions, AssessmentLevel, CoursesDashboard
-│       │   ├── Candidate/          # Candidate Welcome, Profile pages
-│       │   ├── Admin/              # Admin Dashboard, Candidate Management
-│       │   └── Payment/            # Payment Plans, History
-│       ├── pages/                  # Top-level route pages
-│       └── services/api.js         # Axios base instance
+│       │   ├── HR/                 # Live Monitoring, TestManager, LiveAssessments
+│       │   ├── assessment/         # Assessment security logic, Level UI, Instructions
+│       │   ├── Candidate/          # Welcome, Profile
+│       │   ├── Admin/              # Dashboards, Questions
+│       │   └── Payment/            # Plans
+│       ├── services/api.js         # API instance
+│       └── services/websocket.js   # WebSocket handling
 ├── pom.xml
-└── dummy-test.csv                  # Sample CSV for testing uploads
+└── dummy-test.csv                  # Sample CSV for testing
 ```
 
 ---
@@ -65,114 +90,45 @@ spring.mail.password=your_app_password
 file.upload-dir=./uploads
 ```
 
-### 2. Run the Backend
+### 2. Run the Program
 
+**Backend:**
 ```bash
-cd Virtue-Candidate
 mvn spring-boot:run
 ```
+(Starts on **http://localhost:8081**)
 
-Backend starts on **http://localhost:8081**
-
-### 3. Run the Frontend
-
+**Frontend:**
 ```bash
-cd Virtue-Candidate/Frontend
-npm install
+cd Frontend
 npm start
 ```
-
-Frontend starts on **http://localhost:3000**
-
----
-
-## Features
-
-### HR Dashboard (`/hr/dashboard`)
-
-#### Question Bank Upload
-- Upload thousands of questions via a single CSV file
-- CSV supports multiple sections (Aptitude, Vocabulary, Technical, etc.) in one file
-- Drag-and-drop upload with progress indicator
-- Client-side CSV validation before upload
-- Success toast showing total questions uploaded and detected sections
-
-**CSV Format:**
-```
-subject,text,option1,option2,option3,option4,correctAnswer
-Aptitude,What is 5+5?,8,9,10,11,10
-Vocabulary,Meaning of Abundant?,Scarce,Plenty,Rare,None,Plenty
-Technical,What is JVM?,Java Virtual Machine,...,Java Virtual Machine
-```
-
-#### Assessment Creation
-- Create named assessments (e.g. "Java Backend Test")
-- Select sections dynamically populated from the Question Bank database
-- Configure **number of questions** and **time limit** per section
-- Sections auto-fill on subject selection; individual sections can be added/removed
-
----
-
-### Candidate Assessment Flow (`/courses`)
-
-```
-Dashboard → Start Test → Instructions Page → Agree & Start → Section-by-section Exam
-```
-
-**Instructions Page** (`/assessment/instructions/:subject/:level`)
-- Displays exam metadata (candidate, subject, section, questions, time)
-- General Instructions, Important Rules, Technical Requirements, Security Notice
-- Candidate Agreement checkbox required before starting
-- Enters fullscreen mode on Start
-
-**Exam Page** (`/assessment/:subject/:level`)
-- One section at a time with a countdown timer
-- Question navigator panel on the left
-- Auto-submits when the timer expires
-- Navigates automatically to the next section on completion
+(Starts on **http://localhost:3000**)
 
 ---
 
 ## Key API Endpoints
 
-### HR APIs
+### HR & Monitoring APIs
 
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/api/hrs/login` | HR login |
-| `POST` | `/api/hrs/register` | HR registration |
 | `POST` | `/api/hrs/questions/upload-csv` | Upload questions CSV |
-| `GET`  | `/api/hrs/subjects` | List all uploaded subjects |
-| `GET`  | `/api/hrs/questions/sections?subject=X` | Get sections for a subject |
-| `GET`  | `/api/hrs/questions/bank?subject=X` | View questions for a subject |
-| `POST` | `/api/hrs/assessments/create` | Create / save assessment config |
-| `GET`  | `/api/hrs/assessments` | List all live assessments |
-| `DELETE` | `/api/hrs/assessments/:subject` | Delete an assessment |
-| `GET`  | `/api/hrs/candidates` | List all candidates |
+| `PUT`  | `/api/hrs/assessments/:id/lock` | Toggle assessment lock status |
+| `DELETE` | `/api/hrs/assessments/:id` | Delete an assessment by ID |
 | `GET`  | `/api/hrs/candidates/results` | View all assessment results |
+| `GET`  | `/api/hrs/candidates/:id` | Detailed results for a candidate |
+| `WS`   | `/ws-monitoring` | WebSocket endpoint for live monitoring |
 
-### Assessment APIs (Candidate)
+### Candidate & Security APIs
 
 | Method | Path | Description |
 |---|---|---|
-| `GET`  | `/api/assessment/subjects` | Get all assessable subjects |
-| `GET`  | `/api/assessment/status/:subject` | Candidate's progress for a subject |
-| `GET`  | `/api/assessment/:subject/level/:level` | Fetch questions for a section |
-| `POST` | `/api/assessment/:subject/submit/:level` | Submit answers for a section |
-
----
-
-## Sample CSV for Testing
-
-A sample `dummy-test.csv` is included at the project root:
-
-```csv
-subject,text,option1,option2,option3,option4,correctAnswer
-Aptitude,What is 2+2?,3,4,5,6,4
-Aptitude,What is the capital of France?,London,Berlin,Paris,Rome,Paris
-Technical,What does HTML stand for?,Hyper Text Markup Language,...,Hyper Text Markup Language
-Technical,Which language runs in a web browser?,Java,C,Python,JavaScript,JavaScript
-```
+| `GET`  | `/api/assessment/status/:subject` | Check if assessment is locked/active |
+| `POST` | `/api/assessment/activity` | Log security violations/events |
+| `GET`  | `/api/assessment/:subject/...` | Fetch questions for level |
+| `POST` | `/api/assessment/submit` | Final submission logic |
 
 ---
 
@@ -180,9 +136,9 @@ Technical,Which language runs in a web browser?,Java,C,Python,JavaScript,JavaScr
 
 | Role | Access |
 |---|---|
-| **Candidate** | Register, take section-based assessments, view results |
-| **HR** | Upload questions, create assessments, view candidate results |
-| **Admin** | Manage HR approvals, candidates, payments, questions |
+| **Candidate** | Secure, monitored exams, profile management |
+| **HR** | Question banking, exam creation, **Live Monitoring**, results |
+| **Admin** | Approval workflows, payment management, global stats |
 
 ---
 
